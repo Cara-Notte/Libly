@@ -33,7 +33,8 @@ async function loadBook() {
 function renderBook(copies, isFavorite) {
     document.title = `${book.title} - Libly`;
     document.querySelector('.wall').style.cssText = clothStyle(book);
-    document.body.style.setProperty('--wall', shelfMark(book).cloth);
+    document.body.classList.add('cloth-page');
+    document.body.style.setProperty('--cloth', shelfMark(book).cloth);
     document.getElementById('bookBody').hidden = false;
 
     const available = copies.filter(copy => copy.is_available);

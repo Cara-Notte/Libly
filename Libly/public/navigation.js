@@ -35,7 +35,19 @@
             ${link('about.html', 'About')}
             ${staff ? link(...staff) : ''}
             ${account}
-        </nav>`;
+        </nav>
+        <button type="button" class="theme-btn">
+            <svg class="sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 1v2.5M10 16.5V19M1 10h2.5M16.5 10H19M3.6 3.6l1.8 1.8M14.6 14.6l1.8 1.8M16.4 3.6l-1.8 1.8M5.4 14.6l-1.8 1.8"/></svg>
+            <svg class="moon" viewBox="0 0 20 20"><path d="M17 12.5A7.5 7.5 0 0 1 7.5 3 7.5 7.5 0 1 0 17 12.5z"/></svg>
+        </button>`;
+
+    const themeButton = document.querySelector('.theme-btn');
+    const nameThemeButton = () => {
+        themeButton.setAttribute('aria-label', theme.current === 'dark' ? 'Turn the lights on' : 'Turn the lights off');
+    };
+    themeButton.addEventListener('click', () => theme.toggle());
+    document.addEventListener('themechange', nameThemeButton);
+    nameThemeButton();
 
     document.querySelector('.wall').insertAdjacentHTML('beforeend', floorHTML());
     const pageHead = document.querySelector('[data-object]');

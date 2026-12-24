@@ -158,6 +158,10 @@ const OBJECTS = {
         <path d="M18 50l-12 -2M18 55l-11 3M70 50l12 -2M70 55l11 3" stroke="#4a0f26" stroke-width="1.5"/>
         <path d="M44 74v26M58 74v26" stroke="#7a2f4a" stroke-width="2"/><path d="M32 66q12 8 25 0" stroke="#c8102e" stroke-width="5" fill="none"/>
         <circle cx="45" cy="72" r="4" fill="#f9bf3b"/>`],
+    lamp: [104, `<path d="M52 44v48" stroke="#b9811a" stroke-width="6"/><path d="M26 100q2 -12 26 -12t26 12z" fill="#b9811a"/>
+        <ellipse class="bulb" cx="52" cy="46" rx="33" ry="6" fill="#fff3c4"/>
+        <path class="shade" d="M34 6h36l16 40q-34 9 -68 0z" fill="#d6402b"/><path d="M34 6h36l2 5H32zM20 41l-2 5q34 9 68 0l-2 -5q-32 9 -64 0z" fill="#8f1d1a"/>
+        <path d="M74 50v18" stroke="#b9811a" stroke-width="2"/><circle cx="74" cy="70" r="3" fill="#b9811a"/>`],
     // The tin of crackers found in every warung.
     tin: [84, `<path d="M14 14h56v10H14z" fill="#f9bf3b"/><circle cx="42" cy="10" r="6" fill="#c8102e"/>
         <path d="M8 24h68v76H8z" fill="#2447b5"/><path d="M8 24h68v8H8zM8 92h68v8H8z" fill="#c8102e"/>

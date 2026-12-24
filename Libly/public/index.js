@@ -84,7 +84,10 @@ document.getElementById('heroActions').insertAdjacentHTML('beforeend', session.s
     ? '<a class="btn quiet" href="loans.html">Your loans</a>'
     : '<a class="btn quiet" href="register.html">Join Libly</a>');
 
-document.getElementById('shelfTop').innerHTML = objectHTML('cat');
+document.getElementById('shelfTop').innerHTML = `${objectHTML('cat')}
+    <button type="button" class="lamp" tabindex="-1" aria-hidden="true">${objectHTML('lamp')}</button>`;
+// The lamp is a second switch for the header's light and dark button.
+document.querySelector('.lamp').addEventListener('click', () => theme.toggle());
 handleReviewDeletes(document.getElementById('latestReviews'), loadLatestReviews);
 loadShelf();
 loadPicks(document.getElementById('picks'));

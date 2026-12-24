@@ -13,6 +13,7 @@
 - Personal reader tools: ratings, reviews, favorites, custom collections, and borrowing history.
 - Dedicated role dashboards for member, librarian, and admin workflows.
 - Late-fee support for overdue returns (`Rp. 2000` first day + `Rp. 1000` per additional day).
+- Light and dark mode: follows your device, or switch it in the header or with the homepage lamp
 
 ## ℹ️ Overview
 
@@ -37,6 +38,10 @@ Designed and built by [Cara Notte](https://github.com/Cara-Notte).
 **Homepage: every book on the shelf, coloured by genre**
 
 <img width="720" alt="Homepage: every book on the shelf, coloured by genre" src="docs/screenshots/home.png" />
+
+**The same shelf after dark: the lamp is the light switch**
+
+<img width="720" alt="Homepage in dark mode, lit by the lamp on the shelf" src="docs/screenshots/home-dark.png" />
 
 **Books catalog**
 
