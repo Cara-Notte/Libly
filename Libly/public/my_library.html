@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My library - Libly</title>
+    <meta name="description" content="Your favorite books and collections.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-lilac">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="plant" class="page-head">
+            <h1>My library</h1>
+
+        </div>
+    </div>
+
+    <main id="main">
+        <div class="tabs" role="tablist" aria-label="My library">
+            <button type="button" role="tab" id="favoritesTab" aria-controls="favoritesPanel" aria-selected="true">Favorites</button>
+            <button type="button" role="tab" id="collectionsTab" aria-controls="collectionsPanel" aria-selected="false" tabindex="-1">Collections</button>
+        </div>
+        <div role="tabpanel" id="favoritesPanel" aria-labelledby="favoritesTab"><p class="loading">Loading your favorites…</p></div>
+        <div role="tabpanel" id="collectionsPanel" aria-labelledby="collectionsTab" hidden>
+            <button type="button" id="createCollectionBtn" class="btn">Create a collection</button>
+            <div id="collectionsList"><p class="loading">Loading your collections…</p></div>
+        </div>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="my_library.js"></script>
+</body>
+</html>

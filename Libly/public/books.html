@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Books - Libly</title>
+    <meta name="description" content="Every book in the Libly library, by cover, spine or list.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-turmeric">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="pile" class="page-head">
+            <h1>Books</h1>
+
+        </div>
+    </div>
+
+    <main id="main">
+        <div class="toolbar">
+            <label class="inline-field">Sort by
+                <select id="sortBy">
+                    <option value="title_asc">Title, A to Z</option>
+                    <option value="title_desc">Title, Z to A</option>
+                    <option value="release_date_desc">Newest first</option>
+                    <option value="release_date_asc">Oldest first</option>
+                    <option value="popularity_desc">Highest rated</option>
+                    <option value="popularity_asc">Lowest rated</option>
+                </select>
+            </label>
+            <label class="inline-field">Genre
+                <select id="genreFilter"><option value="">All genres</option></select>
+            </label>
+            <fieldset class="switch" id="viewSwitch">
+                <legend class="sr-only">Show books as</legend>
+                <label><input type="radio" name="view" value="covers" checked><span>Covers</span></label>
+                <label><input type="radio" name="view" value="shelf"><span>Shelf</span></label>
+                <label><input type="radio" name="view" value="list"><span>List</span></label>
+            </fieldset>
+            <p id="booksCount" role="status"></p>
+        </div>
+        <div id="booksContainer"><p class="loading">Loading books…</p></div>
+        <nav id="pagination" class="pagination" aria-label="Pages" hidden>
+            <button type="button" id="prevPage" class="btn quiet">Previous</button>
+            <span id="pageInfo"></span>
+            <button type="button" id="nextPage" class="btn quiet">Next</button>
+        </nav>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="books.js"></script>
+</body>
+</html>

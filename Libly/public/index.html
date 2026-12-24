@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Libly, a lending library in Jakarta</title>
+    <meta name="description" content="Browse, borrow, rate and review every book in the Libly library.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-home">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <section class="hero" aria-labelledby="heroTitle">
+            <div class="hero-copy">
+                <h1 id="heroTitle">Every book we own, spine out</h1>
+                <p>Libly is a lending library. Pick a spine to see what it is, then open it to borrow, rate or review it.</p>
+                <div class="actions" id="heroActions">
+                    <a class="btn" href="books.html">Browse by cover</a>
+                </div>
+            </div>
+            <div class="pulled" id="pulled" aria-live="polite"></div>
+        </section>
+        <div class="shelf-top" id="shelfTop"></div>
+        <div class="shelf" id="libraryShelf" aria-label="The whole library, shelved by genre"></div>
+        <p class="shelf-foot" id="shelfFoot"></p>
+    </div>
+
+    <main id="main">
+        <section aria-labelledby="genresTitle">
+            <h2 id="genresTitle">Pick a genre</h2>
+            <ul class="genres" id="genres"></ul>
+        </section>
+        <section class="picks" id="picks" aria-label="Readers’ picks"></section>
+
+        <section class="split">
+            <div>
+                <h2>Fresh from the reviews</h2>
+                <ul class="reviews" id="latestReviews"></ul>
+                <p><a href="reviews.html">Read all reviews</a></p>
+            </div>
+            <div class="terms">
+                <h2>How borrowing works</h2>
+                <form class="slip" id="slip"></form>
+                <p>Not finished? Extend by up to 7 days at a time, as long as the book isn’t overdue. A late book costs Rp 2.000 for the first day and Rp 1.000 for each day after.</p>
+            </div>
+        </section>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="picks.js"></script>
+    <script src="index.js"></script>
+</body>
+</html>

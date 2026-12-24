@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin - Libly</title>
+    <meta name="description" content="Manage the Libly catalog.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-steel">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="globe" class="page-head">
+            <h1>Admin</h1>
+
+        </div>
+    </div>
+
+    <main id="main">
+        <div class="tabs" role="tablist" aria-label="Admin">
+            <button type="button" role="tab" id="booksTab" aria-controls="booksPanel" aria-selected="true">Books</button>
+            <button type="button" role="tab" id="reviewsTab" aria-controls="reviewsPanel" aria-selected="false" tabindex="-1">Reviews</button>
+            <button type="button" role="tab" id="usersTab" aria-controls="usersPanel" aria-selected="false" tabindex="-1">Members</button>
+        </div>
+        <div role="tabpanel" id="booksPanel" aria-labelledby="booksTab">
+            <div class="toolbar">
+                <label class="inline-field">Filter
+                    <input type="search" id="bookFilter" placeholder="Title or author">
+                </label>
+                <p id="booksCount" role="status"></p>
+                <button type="button" class="btn" id="addBookBtn">Add a book</button>
+            </div>
+            <div id="booksList"><p class="loading">Loading books…</p></div>
+        </div>
+        <div role="tabpanel" id="reviewsPanel" aria-labelledby="reviewsTab" hidden>
+            <div class="toolbar">
+                <label class="inline-field">Sort by
+                    <select id="reviewSortBy">
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="highest_rating">Highest rated</option>
+                        <option value="lowest_rating">Lowest rated</option>
+                    </select>
+                </label>
+                <p id="reviewsCount" role="status"></p>
+            </div>
+            <ul id="reviewsList" class="reviews columns"></ul>
+        </div>
+        <div role="tabpanel" id="usersPanel" aria-labelledby="usersTab" hidden></div>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="staff.js"></script>
+</body>
+</html>

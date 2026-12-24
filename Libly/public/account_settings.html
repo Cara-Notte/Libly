@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Account settings - Libly</title>
+    <meta name="description" content="Change your Libly profile or password.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-egg">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="radio" class="page-head">
+            <h1>Account settings</h1>
+
+        </div>
+    </div>
+
+    <main id="main">
+        <section class="setting">
+            <div>
+                <h2>Profile</h2>
+                <p id="accountFacts"></p>
+            </div>
+            <form id="profileForm">
+                <label class="field">Username
+                    <input name="username" required minlength="3" maxlength="50" autocomplete="username" aria-describedby="usernameHint">
+                    <small id="usernameHint">3 to 50 characters</small>
+                </label>
+                <label class="field">Email (optional)
+                    <input type="email" name="email" maxlength="255" autocomplete="email">
+                </label>
+                <button type="submit" class="btn">Save profile</button>
+            </form>
+        </section>
+        <section class="setting">
+            <h2>Password</h2>
+            <form id="passwordForm">
+                <label class="field">Current password
+                    <input type="password" name="currentPassword" required autocomplete="current-password">
+                </label>
+                <label class="field">New password
+                    <input type="password" name="newPassword" required minlength="6" autocomplete="new-password" aria-describedby="passwordHint">
+                    <small id="passwordHint">At least 6 characters</small>
+                </label>
+                <label class="field">New password again
+                    <input type="password" name="confirmNewPassword" required minlength="6" autocomplete="new-password">
+                </label>
+                <button type="submit" class="btn">Change password</button>
+            </form>
+        </section>
+        <section class="setting">
+            <div>
+                <h2>Delete account</h2>
+                <p>This removes your profile, ratings, reviews, favorites, collections and loan history. It can’t be undone.</p>
+            </div>
+            <form id="deleteAccountForm">
+                <label class="field">Password
+                    <input type="password" name="password" required autocomplete="current-password">
+                </label>
+                <button type="submit" class="btn danger">Delete account</button>
+            </form>
+        </section>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="account_settings.js"></script>
+</body>
+</html>

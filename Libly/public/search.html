@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Search - Libly</title>
+    <meta name="description" content="Search the Libly library by title, author or genre.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-lime">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="glass" class="page-head">
+            <h1>Search</h1>
+
+        </div>
+    </div>
+
+    <main id="main">
+        <form class="search-form" id="searchForm">
+            <label class="field">Find
+                <input type="search" id="searchInput" name="q">
+            </label>
+            <label class="field">In
+                <select id="searchAttribute" name="attribute">
+                    <option value="">Everything</option>
+                    <option value="title">Titles</option>
+                    <option value="author">Authors</option>
+                    <option value="genre">Genres</option>
+                </select>
+            </label>
+            <button type="submit" class="btn">Search</button>
+        </form>
+        <p id="resultsCount" role="status"></p>
+        <div id="resultsContainer"></div>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="search.js"></script>
+</body>
+</html>
