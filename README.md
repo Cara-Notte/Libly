@@ -83,19 +83,7 @@ Create your database and import the provided SQL schema/data:
 mysql -u <user> -p <database_name> < libly_library.sql
 ```
 
-The sample data comes with these accounts, for trying Libly on your own computer. Change every password before putting it online.
-
-| Role | Username | Password |
-| --- | --- | --- |
-| Admin | `cara` | `paperback-5958` |
-| Librarian | `ratih` | `bookmark-1880` |
-| Librarian | `bagas` | `marginalia-6419` |
-| Member | `nadia` | `colophon-9738` |
-| Member | `rafi` | `frontispiece-9114` |
-| Member | `lintang` | `endpaper-5000` |
-| Member | `dewi` | `chapter-3758` |
-| Member | `tobias` | `footnote-8611` |
-| Member | `amara` | `epilogue-9035` |
+The sample data includes an admin, two librarians and six members. Their passwords aren't published, so create your own account from the Join Libly page. To make it an admin, set its `role` to `admin` in the `users` table.
 
 Set environment variables (recommended):
 

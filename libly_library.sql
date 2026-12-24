@@ -1019,15 +1019,15 @@ CREATE TABLE `users` (
 --
 
 INSERT INTO `users` (`id`, `username`, `email`, `password_hash`, `role`, `is_active`, `created_at`, `updated_at`, `last_login_at`) VALUES
-(2, 'cara', NULL, '$2b$10$m03P.1CaPA0jLsTgD1KsW.Thg03mqDV/muVDpbrdvyl5sXKsjpCfq', 'admin', 1, '2025-10-18 23:56:45', '2025-10-19 02:01:56', NULL),
-(3, 'ratih', NULL, '$2b$10$G8nxonVIDjYZ2FDnrhdhlO0gpdILb/zUY0LQZ3UtY8Wgq5oXDxrBW', 'librarian', 1, '2025-10-19 02:04:05', '2025-10-19 09:51:49', NULL),
-(4, 'bagas', NULL, '$2b$10$uDIuEuQd25hU/5oBLpEUgOkkhduwU2Gtdd6OazvIMxFuboeLhpk4m', 'librarian', 1, '2025-10-19 02:04:27', '2025-10-19 09:51:52', NULL),
-(5, 'nadia', NULL, '$2b$10$gmRyal15VRatxz4G846FC.lXvxsBMxlBVAAKuRx6hc8s2MQiXeT72', 'member', 1, '2025-10-19 09:48:59', '2025-10-19 09:51:18', NULL),
-(6, 'rafi', NULL, '$2b$10$/.jsWwvMey219.AbHCoRpu85NN43ZJFKpawNJ5eCJhgmBCNYccSyq', 'member', 1, '2025-10-19 09:49:14', '2025-10-19 09:49:14', NULL),
-(7, 'lintang', NULL, '$2b$10$MEWkQOnStBl2ef90mhxVBeoMoVQK/7hWiwKfq7M5g5JxG1/GLWY0S', 'member', 1, '2025-10-19 09:49:28', '2025-10-19 09:49:28', NULL),
-(8, 'dewi', NULL, '$2b$10$.SsqdQanywqMmOdA13IRyeP9WIKzpD5fIeLE81PwmzwUJkHsjPmKm', 'member', 1, '2025-10-19 09:49:46', '2025-10-19 09:49:46', NULL),
-(9, 'tobias', NULL, '$2b$10$JBB/F3RzQhimp4bwln1UFO82tpbiMGAL9wjtzhouN.tVAjoh3yPuS', 'member', 1, '2025-10-19 09:49:59', '2025-10-19 09:49:59', NULL),
-(10, 'amara', NULL, '$2b$10$amXpxPoubbl1TOvkvKmjDOsysQ0ovUftUmdNkJRJeWq2JMCEaD68K', 'member', 1, '2025-10-19 09:50:13', '2025-10-19 09:50:13', NULL);
+(2, 'cara', NULL, '$2b$10$V3c9WMWDoyL6R87a1wbPoegl0RwK3g1iXn3dPPNclEAMh9t6yen.K', 'admin', 1, '2025-10-18 23:56:45', '2025-10-19 02:01:56', NULL),
+(3, 'ratih', NULL, '$2b$10$.zGZXDxzHEpuYKIkD1uiIee2Mo3sxuUkqMgHyZwdO/5OQ9hLPQyFG', 'librarian', 1, '2025-10-19 02:04:05', '2025-10-19 09:51:49', NULL),
+(4, 'bagas', NULL, '$2b$10$VurJemzdmLaBhihKPPoFMOz.g0fE5U0gqz0pJG4xeHfdcA73m.PrG', 'librarian', 1, '2025-10-19 02:04:27', '2025-10-19 09:51:52', NULL),
+(5, 'nadia', NULL, '$2b$10$14A4WqSq9Rm9/5SSfnLAl.8SouVUZO7upejqmlO/9P6cIt4ZHDgMe', 'member', 1, '2025-10-19 09:48:59', '2025-10-19 09:51:18', NULL),
+(6, 'rafi', NULL, '$2b$10$7yH7aOXTyvFwO/4cgSZzr.e3BvjBVVVS5lUafHC6xyyuz3ttNvK/6', 'member', 1, '2025-10-19 09:49:14', '2025-10-19 09:49:14', NULL),
+(7, 'lintang', NULL, '$2b$10$x.1km7Y4mLlzvsvoGunYReLRt/nENGdPDfGznQps7xfFT8V1x0I.e', 'member', 1, '2025-10-19 09:49:28', '2025-10-19 09:49:28', NULL),
+(8, 'dewi', NULL, '$2b$10$CcOTFwwIpM1JY5H.o9arwekHRrZkRm/CPyylytXoC1D1jT2FT5JMu', 'member', 1, '2025-10-19 09:49:46', '2025-10-19 09:49:46', NULL),
+(9, 'tobias', NULL, '$2b$10$e0U8tPsW8PGGpR5TINvmSOtM1j.oWGrevdlPE2wt3XtFcXIfWGLOO', 'member', 1, '2025-10-19 09:49:59', '2025-10-19 09:49:59', NULL),
+(10, 'amara', NULL, '$2b$10$RBn9LsevbwXYZ7VlhgSzieBezHVcmpzv1TYYS5FH3gDcX9jF4GkKq', 'member', 1, '2025-10-19 09:50:13', '2025-10-19 09:50:13', NULL);
 
 -- --------------------------------------------------------
 
