@@ -27,8 +27,9 @@ const theme = {
         root.style.setProperty('--from-x', `${x}px`);
         root.style.setProperty('--from-y', `${y}px`);
         root.style.setProperty('--reach', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`);
-        // A second click during the change cuts the first one short, which is fine.
-        document.startViewTransition(() => this.apply()).ready.catch(() => {});
+        this.changing = document.startViewTransition(() => this.apply());
+        this.changing.ready.catch(() => {}); // cut short by a second click, which is fine
+        this.changing.finished.finally(() => { this.changing = null; });
     },
     toggle(source) {
         localStorage.setItem('theme', this.current === 'dark' ? 'light' : 'dark');
@@ -39,3 +40,10 @@ theme.apply();
 // Follow the device until someone picks, and keep other open tabs in step.
 theme.system.addEventListener('change', () => theme.change());
 addEventListener('storage', event => { if (event.key === 'theme') theme.change(); });
+// Browsers send clicks to the page itself during the change. Finish it and pass them on.
+addEventListener('click', event => {
+    if (!theme.changing || event.target !== document.documentElement) return;
+    const { clientX, clientY } = event;
+    theme.changing.finished.finally(() => document.elementFromPoint(clientX, clientY)?.closest('a, button')?.click());
+    theme.changing.skipTransition();
+});
