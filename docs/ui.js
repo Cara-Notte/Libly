@@ -182,7 +182,7 @@ function titleSize(title) {
 function coverHTML(book, { eager = false } = {}) {
     const title = book.title || '';
     const size = titleSize(title);
-    const url = /^https?:\/\//i.test(book.cover_url || '') ? book.cover_url : null;
+    const url = /^(https?:\/\/|covers\/\d+\.webp$)/i.test(book.cover_url || '') ? book.cover_url : null;
     return `
         <span class="cover" style="${clothStyle(book)}">
             ${jacketArtHTML(shelfMark(book), book.book_id ?? book.id)}

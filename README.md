@@ -98,7 +98,7 @@ Create your database and import the provided SQL schema/data:
 mysql -u <user> -p <database_name> < libly_library.sql
 ```
 
-This loads the books, authors, genres and copies. It contains no accounts.
+This loads the books, authors, genres and copies. It contains no accounts. The covers are in `Libly/public/covers`, one for each book ID, and belong to their publishers.
 
 Copy the settings file, then fill in your database login and a random `JWT_SECRET`:
 

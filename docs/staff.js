@@ -81,7 +81,7 @@ async function openBookForm(id) {
             ${field('ISBN-10', 'isbn_10', book.isbn_10, 'maxlength="10"')}
             ${field('ISBN-13', 'isbn_13', book.isbn_13, 'maxlength="13"')}
             <label class="field wide">Cover image address
-                <input type="url" name="cover_url" maxlength="255" value="${esc(book.cover_url)}">
+                <input name="cover_url" inputmode="url" maxlength="255" value="${esc(book.cover_url)}">
             </label>
             <div class="actions wide">
                 <button type="submit" class="btn">${id ? 'Save book' : 'Add book'}</button>

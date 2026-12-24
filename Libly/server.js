@@ -344,7 +344,7 @@ function readBook(body) {
       page_count: check.integer(body.page_count, 'Pages', { min: 1, max: 100000 }),
       release_date: check.date(body.release_date, 'Release date'),
       publisher_id: body.publisher_id ? check.id(body.publisher_id, 'Publisher ID') : null,
-      cover_url: check.webAddress(body.cover_url, 'Cover address', 255)
+      cover_url: check.cover(body.cover_url)
     },
     authors: check.idList(body.author_ids, 'Author IDs'),
     genres: check.idList(body.genre_ids, 'Genre IDs')

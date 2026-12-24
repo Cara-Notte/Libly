@@ -60,6 +60,12 @@ function webAddress(value, name, max) {
   return url.href;
 }
 
+/** A cover Libly keeps itself, such as covers/12.webp, or one on another site. */
+function cover(value) {
+  const address = text(value, 'Cover address', { max: 255 });
+  return /^covers\/\d+\.webp$/.test(address || '') ? address : webAddress(value, 'Cover address', 255);
+}
+
 function email(value) {
   const address = text(value, 'Email', { max: 255 });
   if (address && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(address)) fail('That email address isn’t valid.');
@@ -113,7 +119,7 @@ function paging(query, defaultLimit) {
 const queryText = value => (typeof value === 'string' ? value.trim().slice(0, 100) : '');
 
 module.exports = {
-  HttpError, id, idList, text, integer, boolean, date, webAddress, email,
+  HttpError, id, idList, text, integer, boolean, date, webAddress, cover, email,
   username, newPassword, givenPassword, paging, queryText
 };
 
