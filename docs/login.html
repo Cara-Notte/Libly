@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in - Libly</title>
+    <meta name="description" content="Sign in to Libly.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-pink">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="cat" class="page-head">
+            <h1>Sign in</h1>
+
+        </div>
+    </div>
+
+    <main id="main">
+        <div class="auth">
+            <form id="loginForm">
+                <label class="field">Username
+                    <input name="username" required autocomplete="username">
+                </label>
+                <div class="field">
+                    <label for="password">Password</label>
+                    <span class="password">
+                        <input type="password" id="password" name="password" required autocomplete="current-password">
+                        <button type="button" class="text-btn" data-reveal="password" aria-label="Show password">Show</button>
+                    </span>
+                </div>
+                <p class="form-error" role="alert" hidden></p>
+                <button type="submit" class="btn">Sign in</button>
+                <p>New here? <a href="register.html">Join Libly</a></p>
+            </form>
+        </div>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="validate.js"></script>
+    <script src="presets.js"></script>
+    <script src="api.js"></script>
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="extras.js"></script>
+    <script src="auth.js"></script>
+</body>
+</html>

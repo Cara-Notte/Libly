@@ -85,7 +85,7 @@ const COMMON_PASSWORDS = new Set(`password password1 password12 password123 pass
 function newPassword(value, name = '') {
   if (typeof value !== 'string' || value.length < 8) fail('Use at least 8 characters in your password.');
   // bcrypt ignores everything after the 72nd byte.
-  if (Buffer.byteLength(value) > 72) fail('That password is too long. Use up to 72 characters.');
+  if (new TextEncoder().encode(value).length > 72) fail('That password is too long. Use up to 72 characters.');
   const plain = value.toLowerCase();
   if (COMMON_PASSWORDS.has(plain) || new Set(plain).size < 4) fail('That password is too easy to guess. Pick another one.');
   if (name && plain.includes(name.toLowerCase())) fail('Don’t use your username in your password.');

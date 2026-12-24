@@ -6,6 +6,8 @@
 
 > *Your digital library companion — discover, organize, borrow, and review books in one place.*
 
+**[Open Libly](https://cara-notte.github.io/Libly/)** and sign in as a member, a librarian or an admin. The passwords are already filled in.
+
 ## 🌟 Highlights
 
 - Full-stack library system with authentication, role-based access, and MySQL-backed data.
@@ -27,11 +29,19 @@ Designed and built by [Cara Notte](https://github.com/Cara-Notte).
 
 ## 🚀 Usage
 
-1. Open the app homepage and create an account (or log in).
+1. Open [Libly](https://cara-notte.github.io/Libly/) and pick one of the three sign-ins, or create your own account.
 2. Browse the catalog, search for books, or open recommendations.
 3. Open a book detail page to rate/review, favorite it, or add it to a collection.
 4. Borrow books and manage returns/extensions from your loans page.
 5. If you are a librarian/admin, use the management panels to maintain books and moderation tasks.
+
+The site on GitHub Pages starts with books on loan, favorites, collections and reviews already in place. Change anything you like: your changes stay in your browser tab, and closing it brings everything back to the start.
+
+| Sign in as | Role | Can |
+| --- | --- | --- |
+| nadia | Member | Borrow, rate, review and collect books |
+| ratih | Librarian | Also add, edit and remove books, authors, genres and copies, and remove reviews |
+| cara | Admin | Also manage accounts |
 
 ## 📸 Preview Screenshots
 
@@ -110,13 +120,23 @@ npm start
 
 While developing, `npm run dev` restarts it whenever a file changes.
 
-### Hosting
+### GitHub Pages copy
+
+`docs/` holds the version that runs without a server. It uses the same pages as the full app, with `demo/api.js` answering in place of `server.js` and `demo/presets.js` holding the starting loans, favorites and reviews. After changing anything in `Libly/public`, `Libly/validate.js` or `demo`, rebuild it:
+
+```bash
+npm run build:pages
+```
+
+### Hosting the full app
 
 - Set `NODE_ENV=production`. Libly then refuses to start without a `JWT_SECRET` of at least 32 characters, and sessions only work over HTTPS.
 - Set `TRUST_PROXY` to the number of proxies in front of Libly (`1` on most hosts), so that sign-in limits count real visitors.
 - Give Libly its own database user, with access to its own database only.
 
 ## 🔒 Security
+
+This is how the full app works. The GitHub Pages copy has no server or shared data, so its sign-ins are public on purpose.
 
 - Passwords are hashed with bcrypt, and common passwords are refused.
 - Sessions live in a cookie that page scripts can't read. Changing a password, or deactivating an account, ends its sessions at once.

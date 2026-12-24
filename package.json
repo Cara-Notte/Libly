@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node Libly/server.js",
     "dev": "nodemon Libly/server.js",
-    "create-admin": "node Libly/create-admin.js"
+    "create-admin": "node Libly/create-admin.js",
+    "build:pages": "node demo/build.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

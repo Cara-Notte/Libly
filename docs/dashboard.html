@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboard - Libly</title>
+    <meta name="description" content="Your loans and what other readers recommend.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-egg">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="coffee" class="page-head">
+            <h1 id="greeting">Dashboard</h1>
+        </div>
+    </div>
+
+    <main id="main">
+        <div class="split dash">
+            <section aria-labelledby="dueTitle">
+                <h2 id="dueTitle">Due next</h2>
+                <ul id="dueNext" class="loans"><li class="loading">Loading your loans…</li></ul>
+                <p><a href="loans.html">See all your loans</a></p>
+            </section>
+            <section aria-labelledby="membersTitle">
+                <h2 id="membersTitle">Members</h2>
+                <ul id="usersList" class="members"><li class="loading">Loading members…</li></ul>
+            </section>
+        </div>
+        <section class="picks" id="picks" aria-label="Readers’ picks"></section>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="validate.js"></script>
+    <script src="presets.js"></script>
+    <script src="api.js"></script>
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="extras.js"></script>
+    <script src="picks.js"></script>
+    <script src="dashboard.js"></script>
+</body>
+</html>

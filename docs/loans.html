@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Loans - Libly</title>
+    <meta name="description" content="Your borrowed books and their due dates.">
+    <link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="theme-orange">
+    <div class="wall">
+        <header id="siteHeader" class="site-header"></header>
+        <div data-object="stamp" class="page-head with-action">
+            <h1>Your loans</h1>
+            <button type="button" class="btn" id="borrowBtn">Borrow a book</button>
+        </div>
+    </div>
+
+    <main id="main">
+        <section aria-labelledby="activeTitle">
+            <h2 id="activeTitle">Out now</h2>
+            <ul id="loansContainer" class="loans"><li class="loading">Loading your loans…</li></ul>
+        </section>
+        <section aria-labelledby="historyTitle">
+            <h2 id="historyTitle">Returned</h2>
+            <div id="loanHistory"><p class="loading">Loading your past loans…</p></div>
+        </section>
+    </main>
+
+    <footer id="siteFooter" class="site-footer"></footer>
+
+    <script src="validate.js"></script>
+    <script src="presets.js"></script>
+    <script src="api.js"></script>
+    <script src="art.js"></script>
+    <script src="ui.js"></script>
+    <script src="navigation.js"></script>
+    <script src="extras.js"></script>
+    <script src="loans.js"></script>
+</body>
+</html>
