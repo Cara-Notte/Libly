@@ -72,14 +72,20 @@
         }
     });
 
-    document.getElementById('signOut')?.addEventListener('click', () => {
+    document.getElementById('signOut')?.addEventListener('click', async () => {
+        try {
+            await api('/users/logout', { method: 'POST' });
+        } catch (error) {
+            notify(error.message, 'error');
+            return;
+        }
         session.clear();
         location.href = 'index.html';
     });
 
     // Count loans that need attention: overdue, due today, or due tomorrow.
     if (session.signedIn) {
-        fetch('/me/loans', { headers: { Authorization: `Bearer ${session.token}` } })
+        fetch('/me/loans')
             .then(response => (response.ok ? response.json() : { loans: [] }))
             .then(({ loans }) => {
                 const due = loans.filter(loan => daysFromToday(loan.due_at) <= 1).length;

@@ -1,1644 +1,689 @@
-const express = require('express');
 const path = require('path');
-const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
+const express = require('express');
 const cookieParser = require('cookie-parser');
-const { getPool } = require('./db');
+const { getPool, transaction } = require('./db');
+const check = require('./validate');
+const {
+  production, headers, sameSiteOnly, limits, signedIn, only, startSession, endSession,
+  hashPassword, passwordMatches, needsRehash, audit
+} = require('./security');
 
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+const { HttpError } = check;
+const ROLES = ['member', 'librarian', 'admin'];
+const LOAN_DAYS = [7, 14, 21, 30];
+const MAX_LOANS = 10;
+const MAX_LOAN_LENGTH = 60;
+const DAY = 24 * 60 * 60 * 1000;
+const OUT = "('active', 'late')";
 
 const app = express();
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
 
-app.use(express.json());
-app.use(cookieParser());
-
+app.use(headers);
 app.use(express.static(path.join(__dirname, 'public')));
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
-const JWT_EXPIRES = process.env.JWT_EXPIRES || '7d';
-
-/**
- * Helper to sign a JWT for a user.  The payload contains the user
- * id, username and role.  The secret and expiry come from environment
- * variables or defaults.  Including the role in the token allows
- * downstream routes to authorize based on user role without an
- * additional database lookup.
- *
- * @param {{ id: number, username: string, role: string }} user
- * @returns {string} JWT token
- */
-function signToken(user) {
-  const payload = {
-    id: user.id,
-    username: user.username,
-    role: user.role || 'member'
-  };
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES });
-}
-
-function authRequired(req, res, next) {
-  const header = req.headers['authorization'];
-  let token = null;
-  if (header && header.startsWith('Bearer ')) {
-    token = header.slice(7);
-  } else if (req.cookies && req.cookies.token) {
-    token = req.cookies.token;
-  }
-  if (!token) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch (e) {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
-}
-
-/** True when the request carries a valid admin token. For public routes. */
-function isAdminRequest(req) {
-  const header = req.headers['authorization'] || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : req.cookies?.token;
-  if (!token) return false;
-  try {
-    return jwt.verify(token, JWT_SECRET).role === 'admin';
-  } catch (e) {
-    return false;
-  }
-}
-
-function adminRequired(req, res, next) {
-  if (!req.user || req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
+app.use(limits.requests);
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   next();
-}
-
-function librarianRequired(req, res, next) {
-  if (!req.user || (req.user.role !== 'librarian' && req.user.role !== 'admin')) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
+});
+app.use(sameSiteOnly);
+app.use(express.json({ limit: '32kb' }));
+app.use(cookieParser());
+app.use((req, res, next) => {
+  // Routes can read any field without checking that a body was sent.
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
   next();
+});
+
+const staff = [signedIn, only('librarian', 'admin')];
+const admin = [signedIn, only('admin')];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+async function query(sql, params) {
+  const [rows] = await getPool().query(sql, params);
+  return rows;
 }
 
-/**
- * Calculate late fee for an overdue book.
- * Formula: Rp. 2000 for the first day late, + Rp. 1000 per additional day
- * 
- * @param {Date|string} dueDate - The due date of the loan
- * @param {Date|string|null} returnDate - The return date (null for current date)
- * @returns {number} The calculated late fee in Rupiah
- */
-function calculateLateFee(dueDate, returnDate = null) {
-  const due = new Date(dueDate);
-  const returned = returnDate ? new Date(returnDate) : new Date();
+const found = (row, message) => row || (() => { throw new HttpError(404, message); })();
 
-  const daysOverdue = Math.floor((returned - due) / (1000 * 60 * 60 * 24));
-
-  if (daysOverdue <= 0) {
-    return 0;
-  }
-
-  const lateFee = 2000 + ((daysOverdue - 1) * 1000);
-  
-  return lateFee;
+/** Late fee in rupiah: 2,000 for the first day and 1,000 for each day after. */
+function lateFee(dueAt) {
+  const daysLate = Math.floor((Date.now() - new Date(dueAt)) / DAY);
+  return daysLate > 0 ? 2000 + (daysLate - 1) * 1000 : 0;
 }
 
 /**
  * Add `authors` and `genres` (comma-separated names) to rows that refer to
  * a book, so the client can label and colour a book without a request each.
- *
- * @param {object} pool Database pool
- * @param {object[]} rows Rows to extend in place
- * @param {string} key The property of each row that holds the book id
- * @returns {Promise<object[]>} The same rows
+ * `key` is the property of each row that holds the book id.
  */
-async function attachBookNames(pool, rows, key = 'id') {
+async function attachBookNames(rows, key = 'id') {
+  if (!rows.length) return rows;
   const ids = [...new Set(rows.map(row => row[key]))];
-  if (ids.length === 0) return rows;
-  const [authors] = await pool.query(
+  const authors = await query(
     `SELECT ba.book_id, a.name
      FROM book_authors ba JOIN authors a ON a.id = ba.author_id
-     WHERE ba.book_id IN (?) ORDER BY ba.author_order`,
-    [ids]
+     WHERE ba.book_id IN (?) ORDER BY ba.author_order`, [ids]
   );
-  const [genres] = await pool.query(
+  const genres = await query(
     `SELECT bg.book_id, g.name
      FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
-     WHERE bg.book_id IN (?) ORDER BY g.name`,
-    [ids]
+     WHERE bg.book_id IN (?) ORDER BY g.name`, [ids]
   );
-  const namesFor = (list, id) =>
-    [...new Set(list.filter(item => item.book_id === id).map(item => item.name))].join(', ');
+  const byBook = list => {
+    const names = new Map();
+    for (const { book_id: book, name } of list) names.set(book, (names.get(book) || new Set()).add(name));
+    return book => [...(names.get(book) || [])].join(', ');
+  };
+  const [authorsOf, genresOf] = [byBook(authors), byBook(genres)];
   rows.forEach(row => {
-    row.authors = namesFor(authors, row[key]);
-    row.genres = namesFor(genres, row[key]);
+    row.authors = authorsOf(row[key]);
+    row.genres = genresOf(row[key]);
   });
   return rows;
 }
 
-// -----------------------------------------------------------------------------
-// Database health check
-// -----------------------------------------------------------------------------
-app.get('/health/db', async (req, res) => {
-  try {
-    const pool = getPool();
-    const [rows] = await pool.query('SELECT 1 AS ok');
-    return res.json({ ok: rows[0]?.ok === 1 });
-  } catch (e) {
-    console.error('DB health check failed:', e);
-    return res.status(500).json({ ok: false, error: e.message });
-  }
+const pagination = ({ page, limit }, total) => ({ page, limit, total, totalPages: Math.ceil(total / limit) });
+
+/** Refuse to remove an account that still has books out, or the only admin. */
+async function checkCanRemove(conn, userId, messages) {
+  const [admins] = await conn.query("SELECT id FROM users WHERE role = 'admin' AND is_active = 1 FOR UPDATE");
+  if (admins.length === 1 && admins[0].id === userId) throw new HttpError(409, messages.onlyAdmin);
+  const [loans] = await conn.query(`SELECT id FROM loans WHERE user_id = ? AND status IN ${OUT} LIMIT 1 FOR UPDATE`, [userId]);
+  if (loans.length) throw new HttpError(409, messages.booksOut);
+}
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+app.post('/users', limits.signUps, async (req, res) => {
+  const username = check.username(req.body.username);
+  const password = check.newPassword(req.body.password, username);
+  const email = check.email(req.body.email);
+  const hash = await hashPassword(password);
+  const { insertId } = await query(
+    'INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)', [username, email, hash]
+  );
+  await audit(insertId, 'account.created', 'user', insertId);
+  res.status(201).json({ id: insertId });
 });
 
-// -----------------------------------------------------------------------------
-// User routes
-// -----------------------------------------------------------------------------
-app.get('/users', async (req, res) => {
-  try {
-    const pool = getPool();
-    const columns = isAdminRequest(req)
-      ? 'id, username, created_at, role, is_active'
-      : 'id, username, created_at';
-    const [rows] = await pool.query(`SELECT ${columns} FROM users ORDER BY id`);
-    return res.json(rows);
-  } catch (e) {
-    console.error('Error fetching users:', e);
-    return res.status(500).json({ error: 'Failed to fetch users' });
+app.post('/users/login', limits.signIns, limits.signInsToAccount, async (req, res) => {
+  const username = check.text(req.body.username, 'Username', { max: 100, required: true }).normalize('NFKC');
+  const password = check.givenPassword(req.body.password, 'Password');
+  const [user] = await query(
+    'SELECT id, username, role, is_active, password_hash FROM users WHERE username = ?', [username]
+  );
+  if (!await passwordMatches(password, user) || !user.is_active) {
+    if (user) await audit(user.id, 'sign_in.failed', 'user', user.id);
+    throw new HttpError(400, 'That username and password don’t match.');
   }
+  if (needsRehash(user.password_hash)) {
+    user.password_hash = await hashPassword(password);
+    await query('UPDATE users SET password_hash = ? WHERE id = ?', [user.password_hash, user.id]);
+  }
+  await query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
+  await audit(user.id, 'sign_in', 'user', user.id);
+  startSession(res, user);
+  res.json({ user: { id: user.id, username: user.username, role: user.role } });
 });
 
-app.post('/users', async (req, res) => {
-  try {
-    const { username, password, email } = req.body;
-    if (!username || !password) {
-      return res.status(400).json({ error: 'Username and password are required' });
-    }
-    const pool = getPool();
-    const [[existing]] = await pool.query('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
-    if (existing) {
-      return res.status(400).json({ error: 'Username already exists' });
-    }
-    const salt = await bcrypt.genSalt();
-    const hashed = await bcrypt.hash(password, salt);
-    const [result] = await pool.query(
-      'INSERT INTO users (username, email, password_hash, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())',
-      [username, email || null, hashed]
+app.post('/users/logout', (req, res) => {
+  endSession(res);
+  res.json({ ok: true });
+});
+
+app.get('/users', signedIn, async (req, res) => {
+  const columns = req.user.role === 'admin' ? 'id, username, created_at, role, is_active' : 'id, username, created_at';
+  const filter = req.user.role === 'admin' ? '' : 'WHERE is_active = 1';
+  res.json(await query(`SELECT ${columns} FROM users ${filter} ORDER BY id`));
+});
+
+app.put('/users/:id', admin, async (req, res) => {
+  const userId = check.id(req.params.id);
+  if (userId === req.user.id) throw new HttpError(400, 'You can’t change your own account type or access.');
+  const changes = {};
+  if (req.body.role !== undefined) {
+    if (!ROLES.includes(req.body.role)) throw new HttpError(400, 'That account type doesn’t exist.');
+    changes.role = req.body.role;
+  }
+  if (req.body.is_active !== undefined) changes.is_active = check.boolean(req.body.is_active, 'Active');
+  const names = Object.keys(changes);
+  if (!names.length) throw new HttpError(400, 'There is nothing to change.');
+  const { affectedRows } = await query(
+    `UPDATE users SET ${names.map(name => `${name} = ?`).join(', ')} WHERE id = ?`, [...Object.values(changes), userId]
+  );
+  found(affectedRows, 'That member doesn’t exist.');
+  await audit(req.user.id, 'user.updated', 'user', userId, changes);
+  res.json({ ok: true });
+});
+
+app.delete('/users/:id', admin, async (req, res) => {
+  const userId = check.id(req.params.id);
+  if (userId === req.user.id) throw new HttpError(400, 'Delete your own account from Account settings.');
+  const username = await transaction(async conn => {
+    const [[user]] = await conn.query('SELECT username FROM users WHERE id = ? FOR UPDATE', [userId]);
+    found(user, 'That member doesn’t exist.');
+    await checkCanRemove(conn, userId, {
+      onlyAdmin: 'This is the only admin.', booksOut: 'This member still has books out.'
+    });
+    await conn.query('DELETE FROM users WHERE id = ?', [userId]);
+    return user.username;
+  });
+  await audit(req.user.id, 'user.deleted', 'user', userId, { username });
+  res.json({ ok: true });
+});
+
+app.get('/me/profile', signedIn, async (req, res) => {
+  const [profile] = await query('SELECT id, username, email, role, created_at FROM users WHERE id = ?', [req.user.id]);
+  res.json(profile);
+});
+
+app.put('/me/profile', signedIn, async (req, res) => {
+  const changes = {};
+  if (req.body.username !== undefined && req.body.username !== req.user.username) {
+    changes.username = check.username(req.body.username);
+  }
+  if (req.body.email !== undefined) changes.email = check.email(req.body.email);
+  const names = Object.keys(changes);
+  if (names.length) {
+    await query(
+      `UPDATE users SET ${names.map(name => `${name} = ?`).join(', ')} WHERE id = ?`,
+      [...Object.values(changes), req.user.id]
     );
-    return res.status(201).json({ id: result.insertId, message: 'User created successfully' });
-  } catch (e) {
-    console.error('Registration error:', e);
-    return res.status(500).json({ error: 'Registration failed' });
+    await audit(req.user.id, 'profile.updated', 'user', req.user.id, { fields: names });
   }
+  res.json({ ok: true, username: changes.username || req.user.username });
 });
 
-app.put('/users/:id', authRequired, adminRequired, async (req, res) => {
-  const userId = Number(req.params.id);
-  const { username, email, role, is_active } = req.body;
-  const pool = getPool();
-  try {
-    const allowedRoles = ['member', 'librarian', 'admin'];
-    let setClause = [];
-    let values = [];
-    if (username !== undefined) {
-      setClause.push('username = ?');
-      values.push(username);
-    }
-    if (email !== undefined) {
-      setClause.push('email = ?');
-      values.push(email);
-    }
-    if (role !== undefined) {
-      if (!allowedRoles.includes(role)) {
-        return res.status(400).json({ error: 'Invalid role' });
-      }
-      setClause.push('role = ?');
-      values.push(role);
-    }
-    if (is_active !== undefined) {
-      setClause.push('is_active = ?');
-      values.push(!!is_active);
-    }
-    if (setClause.length === 0) {
-      return res.status(400).json({ error: 'No fields to update' });
-    }
-    values.push(userId);
-    const [result] = await pool.query(
-      `UPDATE users SET ${setClause.join(', ')}, updated_at = NOW() WHERE id = ?`,
-      values
-    );
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Update user error:', e);
-    return res.status(500).json({ error: 'Failed to update user' });
-  }
+/** Read the account and stop unless `password` is its current one. */
+async function confirmPassword(req, password, message) {
+  const [user] = await query('SELECT id, password_hash FROM users WHERE id = ?', [req.user.id]);
+  if (!await passwordMatches(password, user)) throw new HttpError(400, message);
+  return user;
+}
+
+app.put('/me/password', signedIn, limits.passwordChecks, async (req, res) => {
+  const current = check.givenPassword(req.body.currentPassword, 'Current password');
+  const user = await confirmPassword(req, current, 'Your current password isn’t right.');
+  const password = check.newPassword(req.body.newPassword, req.user.username);
+  user.password_hash = await hashPassword(password);
+  await query('UPDATE users SET password_hash = ? WHERE id = ?', [user.password_hash, user.id]);
+  await audit(user.id, 'password.changed', 'user', user.id);
+  startSession(res, user);
+  res.json({ ok: true });
 });
 
-app.delete('/users/:id', authRequired, adminRequired, async (req, res) => {
-  const userId = Number(req.params.id);
-  if (req.user.id === userId) {
-    return res.status(400).json({ error: 'Administrators cannot delete themselves' });
-  }
-  const pool = getPool();
-  try {
-    const [result] = await pool.query(`DELETE FROM users WHERE id = ?`, [userId]);
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Delete user error:', e);
-    return res.status(500).json({ error: 'Failed to delete user' });
-  }
+app.delete('/me/account', signedIn, limits.passwordChecks, async (req, res) => {
+  const password = check.givenPassword(req.body.password, 'Password');
+  await confirmPassword(req, password, 'That password isn’t right.');
+  await transaction(async conn => {
+    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.user.id]);
+    await checkCanRemove(conn, req.user.id, {
+      onlyAdmin: 'You’re the only admin. Make someone else an admin first.',
+      booksOut: 'Return your books before you delete your account.'
+    });
+    await conn.query('DELETE FROM users WHERE id = ?', [req.user.id]);
+  });
+  await audit(null, 'account.deleted', 'user', req.user.id);
+  endSession(res);
+  res.json({ ok: true });
 });
 
-app.post('/users/login', async (req, res) => {
-  try {
-    const { username, password } = req.body;
-    if (!username || !password) {
-      return res.status(400).json({ error: 'Username and password are required' });
-    }
-    const pool = getPool();
-    const [rows] = await pool.query('SELECT id, username, password_hash, role FROM users WHERE username = ? LIMIT 1', [username]);
-    if (rows.length === 0) {
-      return res.status(400).json({ error: 'User not found' });
-    }
-    const user = rows[0];
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) {
-      return res.status(400).json({ error: 'Invalid password' });
-    }
-    const token = signToken({ id: user.id, username: user.username, role: user.role });
-    if (process.env.USE_COOKIE_AUTH === 'true') {
-      res.cookie('token', token, { httpOnly: true, sameSite: 'lax', maxAge: 7 * 24 * 60 * 60 * 1000 });
-    }
-    return res.json({ message: 'Login successful', token, user: { id: user.id, username: user.username, role: user.role } });
-  } catch (e) {
-    console.error('Login error:', e);
-    return res.status(500).json({ error: 'Login failed' });
-  }
-});
-
-// -----------------------------------------------------------------------------
-// Book routes
-// -----------------------------------------------------------------------------
-app.post('/books', authRequired, librarianRequired, async (req, res) => {
-  const {
-    title,
-    subtitle,
-    description,
-    isbn_10,
-    isbn_13,
-    language_code,
-    page_count,
-    release_date,
-    publisher_id,
-    cover_url,
-    author_ids = [],
-    genre_ids = []
-  } = req.body;
-  if (!title) {
-    return res.status(400).json({ error: 'Title is required' });
-  }
-  const pool = getPool();
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [result] = await conn.query(
-      `INSERT INTO books (title, subtitle, description, isbn_10, isbn_13, language_code, page_count, release_date, publisher_id, cover_url, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-      [title, subtitle || null, description || null, isbn_10 || null, isbn_13 || null, language_code || null, page_count || null, release_date || null, publisher_id || null, cover_url || null]
-    );
-    const bookId = result.insertId;
-    if (Array.isArray(author_ids) && author_ids.length > 0) {
-      const values = author_ids.map((aid, idx) => [bookId, aid, idx + 1]);
-      await conn.query('INSERT INTO book_authors (book_id, author_id, author_order) VALUES ?', [values]);
-    }
-    if (Array.isArray(genre_ids) && genre_ids.length > 0) {
-      const values = genre_ids.map(gid => [bookId, gid]);
-      await conn.query('INSERT INTO book_genres (book_id, genre_id) VALUES ?', [values]);
-    }
-    await conn.commit();
-    return res.status(201).json({ id: bookId });
-  } catch (e) {
-    await conn.rollback();
-    console.error('Create book error:', e);
-    return res.status(500).json({ error: 'Create book failed' });
-  } finally {
-    conn.release();
-  }
-});
+// ---------------------------------------------------------------------------
+// Books
+// ---------------------------------------------------------------------------
+const BOOK_ORDER = {
+  title_asc: 'b.title ASC',
+  title_desc: 'b.title DESC',
+  release_date_asc: 'b.release_date ASC',
+  release_date_desc: 'b.release_date DESC',
+  popularity_asc: 'ar.avg_rating ASC',
+  popularity_desc: 'ar.avg_rating DESC'
+};
+const pickOrder = (orders, sort, fallback) => (Object.hasOwn(orders, String(sort)) ? orders[sort] : orders[fallback]);
 
 app.get('/books', async (req, res) => {
-  const page = parseInt(req.query.page) || 1;
-  const limit = parseInt(req.query.limit) || 50;
-  const sort = req.query.sort || 'title_asc';
-  const offset = (page - 1) * limit;
-  
-  const pool = getPool();
-  try {
-    let orderBy = 'b.title ASC';
-    switch (sort) {
-      case 'title_asc':
-        orderBy = 'b.title ASC';
-        break;
-      case 'title_desc':
-        orderBy = 'b.title DESC';
-        break;
-      case 'release_date_asc':
-        orderBy = 'b.release_date ASC';
-        break;
-      case 'release_date_desc':
-        orderBy = 'b.release_date DESC';
-        break;
-      case 'popularity_asc':
-        orderBy = 'ar.avg_rating ASC';
-        break;
-      case 'popularity_desc':
-        orderBy = 'ar.avg_rating DESC';
-        break;
-    }
-    
-    const [rows] = await pool.query(
-      `SELECT b.*, ar.avg_rating, ar.rating_count
-       FROM books b
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       ORDER BY ${orderBy}
-       LIMIT ? OFFSET ?`,
-      [limit, offset]
-    );
-
-    const [countResult] = await pool.query('SELECT COUNT(*) as total FROM books');
-    const total = countResult[0].total;
-    
-    await attachBookNames(pool, rows);
-    return res.json({
-      books: rows,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit)
-      }
-    });
-  } catch (e) {
-    console.error('Get books error:', e);
-    return res.status(500).json({ error: 'Failed to fetch books' });
-  }
+  const paging = check.paging(req.query, 50);
+  const books = await query(
+    `SELECT b.*, ar.avg_rating, ar.rating_count
+     FROM books b
+     LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
+     ORDER BY ${pickOrder(BOOK_ORDER, req.query.sort, 'title_asc')}, b.id
+     LIMIT ? OFFSET ?`, [paging.limit, paging.offset]
+  );
+  const [{ total }] = await query('SELECT COUNT(*) AS total FROM books');
+  res.json({ books: await attachBookNames(books), pagination: pagination(paging, total) });
 });
+
+const SEARCH_MATCHES = {
+  title: `SELECT id FROM books
+          WHERE MATCH(title, subtitle, description) AGAINST (? IN NATURAL LANGUAGE MODE) OR title LIKE ?`,
+  author: `SELECT ba.book_id FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+           WHERE MATCH(a.name) AGAINST (? IN NATURAL LANGUAGE MODE) OR a.name LIKE ?`,
+  genre: `SELECT bg.book_id FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
+          WHERE MATCH(g.name) AGAINST (? IN NATURAL LANGUAGE MODE) OR g.name LIKE ?`
+};
 
 app.get('/books/search', async (req, res) => {
-  const q = (req.query.q || '').trim();
-  const pool = getPool();
-  try {
-    if (!q) {
-      const [rows] = await pool.query(
-        `SELECT b.*, ar.avg_rating, ar.rating_count,
-                COUNT(bc.id) as total_copies,
-                SUM(CASE WHEN bc.is_available = TRUE THEN 1 ELSE 0 END) as available_copies
-         FROM books b
-         LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-         LEFT JOIN book_copies bc ON bc.book_id = b.id
-         GROUP BY b.id
-         ORDER BY b.created_at DESC LIMIT 50`
-      );
-      return res.json(await attachBookNames(pool, rows));
-    }
-
-    const attr = (req.query.attribute || '').toLowerCase();
-    let sql;
-    let params;
-    if (attr === 'title') {
-      sql = `SELECT DISTINCT b.*, ar.avg_rating, ar.rating_count, COALESCE(f.cnt,0) AS favorites_count,
-                    COUNT(bc.id) as total_copies,
-                    SUM(CASE WHEN bc.is_available = TRUE THEN 1 ELSE 0 END) as available_copies
-             FROM books b
-             LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-             LEFT JOIN (
-               SELECT book_id, COUNT(*) AS cnt FROM favorites GROUP BY book_id
-             ) f ON f.book_id = b.id
-             LEFT JOIN book_copies bc ON bc.book_id = b.id
-             WHERE (MATCH(b.title, b.subtitle, b.description) AGAINST (? IN NATURAL LANGUAGE MODE))
-                OR b.title LIKE CONCAT('%', ?, '%')
-             GROUP BY b.id
-             ORDER BY ar.avg_rating DESC, b.title ASC
-             LIMIT 100`;
-      params = [q, q];
-    } else if (attr === 'author') {
-      sql = `SELECT DISTINCT b.*, ar.avg_rating, ar.rating_count, COALESCE(f.cnt,0) AS favorites_count,
-                    COUNT(bc.id) as total_copies,
-                    SUM(CASE WHEN bc.is_available = TRUE THEN 1 ELSE 0 END) as available_copies
-             FROM books b
-             LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-             LEFT JOIN (
-               SELECT book_id, COUNT(*) AS cnt FROM favorites GROUP BY book_id
-             ) f ON f.book_id = b.id
-             LEFT JOIN book_copies bc ON bc.book_id = b.id
-             JOIN book_authors ba ON ba.book_id = b.id
-             JOIN authors a ON a.id = ba.author_id
-             WHERE (MATCH(a.name) AGAINST (? IN NATURAL LANGUAGE MODE))
-                OR a.name LIKE CONCAT('%', ?, '%')
-             GROUP BY b.id
-             ORDER BY ar.avg_rating DESC, b.title ASC
-             LIMIT 100`;
-      params = [q, q];
-    } else if (attr === 'genre') {
-      sql = `SELECT DISTINCT b.*, ar.avg_rating, ar.rating_count, COALESCE(f.cnt,0) AS favorites_count,
-                    COUNT(bc.id) as total_copies,
-                    SUM(CASE WHEN bc.is_available = TRUE THEN 1 ELSE 0 END) as available_copies
-             FROM books b
-             LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-             LEFT JOIN (
-               SELECT book_id, COUNT(*) AS cnt FROM favorites GROUP BY book_id
-             ) f ON f.book_id = b.id
-             LEFT JOIN book_copies bc ON bc.book_id = b.id
-             JOIN book_genres bg ON bg.book_id = b.id
-             JOIN genres g ON g.id = bg.genre_id
-             WHERE (MATCH(g.name) AGAINST (? IN NATURAL LANGUAGE MODE))
-                OR g.name LIKE CONCAT('%', ?, '%')
-             GROUP BY b.id
-             ORDER BY ar.avg_rating DESC, b.title ASC
-             LIMIT 100`;
-      params = [q, q];
-    } else {
-      sql = `SELECT DISTINCT b.*, ar.avg_rating, ar.rating_count, COALESCE(f.cnt, 0) AS favorites_count,
-                    COUNT(bc.id) as total_copies,
-                    SUM(CASE WHEN bc.is_available = TRUE THEN 1 ELSE 0 END) as available_copies
-             FROM books b
-             LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-             LEFT JOIN (
-               SELECT book_id, COUNT(*) AS cnt FROM favorites GROUP BY book_id
-             ) f ON f.book_id = b.id
-             LEFT JOIN book_copies bc ON bc.book_id = b.id
-             LEFT JOIN book_authors ba ON ba.book_id = b.id
-             LEFT JOIN authors a ON a.id = ba.author_id
-             LEFT JOIN book_genres bg ON bg.book_id = b.id
-             LEFT JOIN genres g ON g.id = bg.genre_id
-             WHERE (MATCH(b.title, b.subtitle, b.description) AGAINST (? IN NATURAL LANGUAGE MODE))
-                OR (MATCH(a.name) AGAINST (? IN NATURAL LANGUAGE MODE))
-                OR (MATCH(g.name) AGAINST (? IN NATURAL LANGUAGE MODE))
-                OR b.title LIKE CONCAT('%', ?, '%')
-                OR a.name LIKE CONCAT('%', ?, '%')
-                OR g.name LIKE CONCAT('%', ?, '%')
-             GROUP BY b.id
-             ORDER BY ar.avg_rating DESC, b.title ASC
-             LIMIT 100`;
-      params = [q, q, q, q, q, q];
-    }
-    const [rows] = await pool.query(sql, params);
-    return res.json(await attachBookNames(pool, rows));
-  } catch (e) {
-    console.error('Search error:', e);
-    return res.status(500).json({ error: 'Search failed' });
-  }
+  const words = check.queryText(req.query.q);
+  const attribute = check.queryText(req.query.attribute).toLowerCase();
+  const matches = Object.hasOwn(SEARCH_MATCHES, attribute) ? [SEARCH_MATCHES[attribute]] : Object.values(SEARCH_MATCHES);
+  const like = `%${words.replace(/[\\%_]/g, '\\$&')}%`;
+  const books = await query(
+    `SELECT b.*, ar.avg_rating, ar.rating_count,
+            (SELECT COUNT(*) FROM favorites f WHERE f.book_id = b.id) AS favorites_count,
+            (SELECT COUNT(*) FROM book_copies bc WHERE bc.book_id = b.id) AS total_copies,
+            (SELECT COUNT(*) FROM book_copies bc WHERE bc.book_id = b.id AND bc.is_available = 1) AS available_copies
+     FROM books b
+     LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
+     ${words ? `WHERE b.id IN (${matches.join(' UNION ')})` : ''}
+     ORDER BY ${words ? 'ar.avg_rating DESC, b.title ASC' : 'b.created_at DESC'}
+     LIMIT 100`, words ? matches.flatMap(() => [words, like]) : []
+  );
+  res.json(await attachBookNames(books));
 });
 
-app.get('/books/random', async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT b.*, 
-              GROUP_CONCAT(DISTINCT a.name SEPARATOR ', ') as authors,
-              ar.avg_rating as average_rating,
-              ar.rating_count,
-              (SELECT COUNT(*) FROM favorites f WHERE f.book_id = b.id) as favorites_count
-       FROM books b
-       LEFT JOIN book_authors ba ON ba.book_id = b.id
-       LEFT JOIN authors a ON a.id = ba.author_id
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       GROUP BY b.id
-       ORDER BY RAND()
-       LIMIT 1`
-    );
-    
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'No books available' });
-    }
-    
-    await attachBookNames(pool, rows);
-    return res.json(rows[0]);
-  } catch (e) {
-    console.error('Get random book error:', e);
-    return res.status(500).json({ error: 'Failed to fetch random book' });
-  }
-});
+/** The one book that comes first in this order, for the picks on the homepage. */
+const pickOne = (having, order, emptyMessage) => async (req, res) => {
+  const books = await query(
+    `SELECT b.*, ar.avg_rating, ar.avg_rating AS average_rating, ar.rating_count,
+            (SELECT COUNT(*) FROM favorites f WHERE f.book_id = b.id) AS favorites_count
+     FROM books b
+     LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
+     ${having ? `HAVING ${having}` : ''} ORDER BY ${order} LIMIT 1`
+  );
+  found(books.length, emptyMessage);
+  res.json((await attachBookNames(books))[0]);
+};
 
-app.get('/books/top-rated', async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT b.*, 
-              GROUP_CONCAT(DISTINCT a.name SEPARATOR ', ') as authors,
-              ar.avg_rating as average_rating,
-              ar.rating_count,
-              (SELECT COUNT(*) FROM favorites f WHERE f.book_id = b.id) as favorites_count
-       FROM books b
-       LEFT JOIN book_authors ba ON ba.book_id = b.id
-       LEFT JOIN authors a ON a.id = ba.author_id
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       WHERE ar.avg_rating IS NOT NULL
-       GROUP BY b.id
-       ORDER BY ar.avg_rating DESC, ar.rating_count DESC
-       LIMIT 1`
-    );
-    
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'No rated books available' });
-    }
-    
-    await attachBookNames(pool, rows);
-    return res.json(rows[0]);
-  } catch (e) {
-    console.error('Get top rated book error:', e);
-    return res.status(500).json({ error: 'Failed to fetch top rated book' });
-  }
-});
-
-app.get('/books/most-favorited', async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT b.*, 
-              GROUP_CONCAT(DISTINCT a.name SEPARATOR ', ') as authors,
-              ar.avg_rating as average_rating,
-              ar.rating_count,
-              (SELECT COUNT(*) FROM favorites f WHERE f.book_id = b.id) as favorites_count
-       FROM books b
-       LEFT JOIN book_authors ba ON ba.book_id = b.id
-       LEFT JOIN authors a ON a.id = ba.author_id
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       LEFT JOIN favorites f ON f.book_id = b.id
-       GROUP BY b.id
-       HAVING favorites_count > 0
-       ORDER BY favorites_count DESC
-       LIMIT 1`
-    );
-    
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'No favorited books available' });
-    }
-    
-    await attachBookNames(pool, rows);
-    return res.json(rows[0]);
-  } catch (e) {
-    console.error('Get most favorited book error:', e);
-    return res.status(500).json({ error: 'Failed to fetch most favorited book' });
-  }
-});
+app.get('/books/random', pickOne('', 'RAND()', 'There are no books yet.'));
+app.get('/books/top-rated', pickOne('rating_count > 0', 'ar.avg_rating DESC, ar.rating_count DESC', 'No book is rated yet.'));
+app.get('/books/most-favorited', pickOne('favorites_count > 0', 'favorites_count DESC', 'No book is a favorite yet.'));
 
 app.get('/books/:id', async (req, res) => {
-  const bookId = Number(req.params.id);
-  const pool = getPool();
-  try {
-    const [[book]] = await pool.query(
-      `SELECT b.*, ar.avg_rating, ar.rating_count
-       FROM books b
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       WHERE b.id = ?`,
-      [bookId]
-    );
-    if (!book) {
-      return res.status(404).json({ error: 'Book not found' });
-    }
-    const [authors] = await pool.query(
-      `SELECT a.id, a.name
-       FROM book_authors ba JOIN authors a ON a.id = ba.author_id
-       WHERE ba.book_id = ? ORDER BY ba.author_order`,
-      [bookId]
-    );
-    const [genres] = await pool.query(
-      `SELECT g.id, g.name
-       FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
-       WHERE bg.book_id = ?`,
-      [bookId]
-    );
-    const [[fav]] = await pool.query(
-      `SELECT COUNT(*) AS favorites_count FROM favorites WHERE book_id = ?`,
-      [bookId]
-    );
-    return res.json({ book, authors, genres, favorites_count: fav.favorites_count });
-  } catch (e) {
-    console.error('Get book details error:', e);
-    return res.status(500).json({ error: 'Failed to fetch book details' });
-  }
+  const bookId = check.id(req.params.id);
+  const [book] = await query(
+    `SELECT b.*, ar.avg_rating, ar.rating_count
+     FROM books b LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
+     WHERE b.id = ?`, [bookId]
+  );
+  found(book, 'We don’t have that book.');
+  const authors = await query(
+    `SELECT a.id, a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+     WHERE ba.book_id = ? ORDER BY ba.author_order`, [bookId]
+  );
+  const genres = await query(
+    'SELECT g.id, g.name FROM book_genres bg JOIN genres g ON g.id = bg.genre_id WHERE bg.book_id = ?', [bookId]
+  );
+  const [{ favorites }] = await query('SELECT COUNT(*) AS favorites FROM favorites WHERE book_id = ?', [bookId]);
+  res.json({ book, authors, genres, favorites_count: favorites });
 });
 
-app.put('/books/:id', authRequired, librarianRequired, async (req, res) => {
-  const bookId = Number(req.params.id);
-  const {
-    title,
-    subtitle,
-    description,
-    isbn_10,
-    isbn_13,
-    language_code,
-    page_count,
-    release_date,
-    publisher_id,
-    cover_url,
-    author_ids = [],
-    genre_ids = []
-  } = req.body;
-  if (!title) {
-    return res.status(400).json({ error: 'Title is required' });
+app.get('/books/:id/copies', async (req, res) => {
+  res.json(await query(
+    `SELECT c.id, c.barcode, c.is_available, br.name AS branch_name
+     FROM book_copies c JOIN branches br ON br.id = c.branch_id
+     WHERE c.book_id = ? ORDER BY br.name`, [check.id(req.params.id)]
+  ));
+});
+
+/** Read a book’s details, authors and genres from the staff form. */
+function readBook(body) {
+  return {
+    details: {
+      title: check.text(body.title, 'Title', { max: 500, required: true }),
+      subtitle: check.text(body.subtitle, 'Subtitle', { max: 500 }),
+      description: check.text(body.description, 'Description', { max: 10000 }),
+      isbn_10: check.text(body.isbn_10, 'ISBN-10', { max: 10 }),
+      isbn_13: check.text(body.isbn_13, 'ISBN-13', { max: 13 }),
+      language_code: check.text(body.language_code, 'Language code', { max: 16 }),
+      page_count: check.integer(body.page_count, 'Pages', { min: 1, max: 100000 }),
+      release_date: check.date(body.release_date, 'Release date'),
+      publisher_id: body.publisher_id ? check.id(body.publisher_id, 'Publisher ID') : null,
+      cover_url: check.webAddress(body.cover_url, 'Cover address', 255)
+    },
+    authors: check.idList(body.author_ids, 'Author IDs'),
+    genres: check.idList(body.genre_ids, 'Genre IDs')
+  };
+}
+
+async function saveBookNames(conn, bookId, { authors, genres }) {
+  await conn.query('DELETE FROM book_authors WHERE book_id = ?', [bookId]);
+  await conn.query('DELETE FROM book_genres WHERE book_id = ?', [bookId]);
+  if (authors.length) {
+    await conn.query('INSERT INTO book_authors (book_id, author_id, author_order) VALUES ?',
+      [authors.map((author, i) => [bookId, author, i + 1])]);
   }
-  const pool = getPool();
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
+  if (genres.length) {
+    await conn.query('INSERT INTO book_genres (book_id, genre_id) VALUES ?', [genres.map(genre => [bookId, genre])]);
+  }
+}
+
+app.post('/books', staff, async (req, res) => {
+  const book = readBook(req.body);
+  const columns = Object.keys(book.details);
+  const bookId = await transaction(async conn => {
+    const [{ insertId }] = await conn.query(
+      `INSERT INTO books (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(book.details)
+    );
+    await saveBookNames(conn, insertId, book);
+    return insertId;
+  });
+  await audit(req.user.id, 'book.created', 'book', bookId, { title: book.details.title });
+  res.status(201).json({ id: bookId });
+});
+
+app.put('/books/:id', staff, async (req, res) => {
+  const bookId = check.id(req.params.id);
+  const book = readBook(req.body);
+  await transaction(async conn => {
+    const [[existing]] = await conn.query('SELECT id FROM books WHERE id = ? FOR UPDATE', [bookId]);
+    found(existing, 'We don’t have that book.');
     await conn.query(
-      `UPDATE books SET title = ?, subtitle = ?, description = ?, isbn_10 = ?, isbn_13 = ?, language_code = ?, page_count = ?, release_date = ?, publisher_id = ?, cover_url = ?, updated_at = NOW()
-       WHERE id = ?`,
-      [title, subtitle || null, description || null, isbn_10 || null, isbn_13 || null, language_code || null, page_count || null, release_date || null, publisher_id || null, cover_url || null, bookId]
+      `UPDATE books SET ${Object.keys(book.details).map(name => `${name} = ?`).join(', ')} WHERE id = ?`,
+      [...Object.values(book.details), bookId]
     );
-    if (Array.isArray(author_ids)) {
-      await conn.query(`DELETE FROM book_authors WHERE book_id = ?`, [bookId]);
-      if (author_ids.length > 0) {
-        const values = author_ids.map((aid, idx) => [bookId, aid, idx + 1]);
-        await conn.query(`INSERT INTO book_authors (book_id, author_id, author_order) VALUES ?`, [values]);
-      }
-    }
-    if (Array.isArray(genre_ids)) {
-      await conn.query(`DELETE FROM book_genres WHERE book_id = ?`, [bookId]);
-      if (genre_ids.length > 0) {
-        const values = genre_ids.map(gid => [bookId, gid]);
-        await conn.query(`INSERT INTO book_genres (book_id, genre_id) VALUES ?`, [values]);
-      }
-    }
-    await conn.commit();
-    return res.json({ ok: true });
-  } catch (e) {
-    await conn.rollback();
-    console.error('Update book error:', e);
-    return res.status(500).json({ error: 'Failed to update book' });
-  } finally {
-    conn.release();
-  }
+    await saveBookNames(conn, bookId, book);
+  });
+  await audit(req.user.id, 'book.updated', 'book', bookId, { title: book.details.title });
+  res.json({ ok: true });
 });
 
-app.delete('/books/:id', authRequired, librarianRequired, async (req, res) => {
-  const bookId = Number(req.params.id);
-  const pool = getPool();
-  try {
-    const [result] = await pool.query(`DELETE FROM books WHERE id = ?`, [bookId]);
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'Book not found' });
-    }
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Delete book error:', e);
-    return res.status(500).json({ error: 'Failed to delete book' });
-  }
+app.delete('/books/:id', staff, async (req, res) => {
+  const bookId = check.id(req.params.id);
+  const title = await transaction(async conn => {
+    const [[book]] = await conn.query('SELECT title FROM books WHERE id = ? FOR UPDATE', [bookId]);
+    found(book, 'We don’t have that book.');
+    const [[loan]] = await conn.query(
+      `SELECT l.id FROM loans l JOIN book_copies c ON c.id = l.copy_id
+       WHERE c.book_id = ? AND l.status IN ${OUT} LIMIT 1 FOR UPDATE`, [bookId]
+    );
+    if (loan) throw new HttpError(409, 'A copy of this book is still out on loan.');
+    await conn.query('DELETE FROM books WHERE id = ?', [bookId]);
+    return book.title;
+  });
+  await audit(req.user.id, 'book.deleted', 'book', bookId, { title });
+  res.json({ ok: true });
 });
 
-app.get('/books/:bookId/summary', authRequired, async (req, res) => {
-  const bookId = Number(req.params.bookId);
-  const pool = getPool();
-  try {
-    const [[book]] = await pool.query(
-      `SELECT b.*, ar.avg_rating, ar.rating_count, COALESCE(f.cnt, 0) AS favorites_count
-       FROM books b
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       LEFT JOIN (
-         SELECT book_id, COUNT(*) AS cnt FROM favorites GROUP BY book_id
-       ) f ON f.book_id = b.id
-       WHERE b.id = ?`, [bookId]
-    );
-    if (!book) {
-      return res.status(404).json({ error: 'Book not found' });
-    }
-    const [[myRating]] = await pool.query(
-      `SELECT rating, review, created_at, updated_at FROM ratings WHERE user_id = ? AND book_id = ?`,
-      [req.user.id, bookId]
-    );
-    return res.json({ book, my_rating: myRating || null });
-  } catch (e) {
-    console.error('Get summary error:', e);
-    return res.status(500).json({ error: 'Failed to fetch summary' });
-  }
+// ---------------------------------------------------------------------------
+// Ratings, reviews and favorites
+// ---------------------------------------------------------------------------
+app.get('/books/:id/summary', signedIn, async (req, res) => {
+  const [mine] = await query(
+    'SELECT rating, review, created_at, updated_at FROM ratings WHERE user_id = ? AND book_id = ?',
+    [req.user.id, check.id(req.params.id)]
+  );
+  res.json({ my_rating: mine || null });
 });
 
-app.post('/books/:bookId/rating', authRequired, async (req, res) => {
-  const bookId = Number(req.params.bookId);
-  const { rating, review } = req.body;
-  const numRating = Number(rating);
-  if (!Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
-    return res.status(400).json({ error: 'Rating must be an integer between 1 and 5' });
-  }
-  const pool = getPool();
-  try {
-    await pool.query(
-      `INSERT INTO ratings (user_id, book_id, rating, review, created_at, updated_at)
-       VALUES (?, ?, ?, ?, NOW(), NOW())
-       ON DUPLICATE KEY UPDATE rating = VALUES(rating), review = VALUES(review), updated_at = NOW()` ,
-      [req.user.id, bookId, numRating, review || null]
-    );
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Rate book error:', e);
-    return res.status(500).json({ error: 'Failed to rate book' });
-  }
+app.post('/books/:id/rating', signedIn, async (req, res) => {
+  const bookId = check.id(req.params.id);
+  const rating = check.integer(req.body.rating, 'Rating', { min: 1, max: 5, required: true });
+  const review = check.text(req.body.review, 'Your review', { max: 1000 });
+  await query(
+    `INSERT INTO ratings (user_id, book_id, rating, review) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE rating = VALUES(rating), review = VALUES(review)`, [req.user.id, bookId, rating, review]
+  );
+  res.json({ ok: true });
 });
+
+const REVIEW_ORDER = {
+  newest: 'r.created_at DESC',
+  oldest: 'r.created_at ASC',
+  highest_rating: 'r.rating DESC, r.created_at DESC',
+  lowest_rating: 'r.rating ASC, r.created_at DESC'
+};
 
 app.get('/reviews', async (req, res) => {
-  const page = parseInt(req.query.page) || 1;
-  const limit = parseInt(req.query.limit) || 20;
-  const sort = req.query.sort || 'newest';
-  const offset = (page - 1) * limit;
-  const bookId = Number(req.query.book_id) || null;
-  const bookFilter = bookId ? ' AND r.book_id = ?' : '';
-  const bookParams = bookId ? [bookId] : [];
-  
-  const pool = getPool();
-  try {
-    let orderBy = 'r.created_at DESC';
-    switch (sort) {
-      case 'newest':
-        orderBy = 'r.created_at DESC';
-        break;
-      case 'oldest':
-        orderBy = 'r.created_at ASC';
-        break;
-      case 'highest_rating':
-        orderBy = 'r.rating DESC, r.created_at DESC';
-        break;
-      case 'lowest_rating':
-        orderBy = 'r.rating ASC, r.created_at DESC';
-        break;
-    }
-    
-    const [rows] = await pool.query(
-      `SELECT r.*, u.username, b.title as book_title, b.cover_url
-       FROM ratings r
-       JOIN users u ON u.id = r.user_id
-       JOIN books b ON b.id = r.book_id
-       WHERE r.review IS NOT NULL AND r.review != ''${bookFilter}
-       ORDER BY ${orderBy}
-       LIMIT ? OFFSET ?`,
-      [...bookParams, limit, offset]
-    );
-
-    const [countResult] = await pool.query(
-      `SELECT COUNT(*) as total FROM ratings r WHERE r.review IS NOT NULL AND r.review != ''${bookFilter}`,
-      bookParams
-    );
-    const total = countResult[0].total;
-    
-    await attachBookNames(pool, rows, 'book_id');
-    return res.json({
-      reviews: rows,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit)
-      }
-    });
-  } catch (e) {
-    console.error('Get reviews error:', e);
-    return res.status(500).json({ error: 'Failed to fetch reviews' });
-  }
+  const paging = check.paging(req.query, 20);
+  const bookId = req.query.book_id === undefined ? null : check.id(req.query.book_id);
+  const filter = `r.review IS NOT NULL AND r.review != ''${bookId ? ' AND r.book_id = ?' : ''}`;
+  const params = bookId ? [bookId] : [];
+  const reviews = await query(
+    `SELECT r.*, u.username, b.title AS book_title, b.cover_url
+     FROM ratings r JOIN users u ON u.id = r.user_id JOIN books b ON b.id = r.book_id
+     WHERE ${filter}
+     ORDER BY ${pickOrder(REVIEW_ORDER, req.query.sort, 'newest')}, r.id DESC
+     LIMIT ? OFFSET ?`, [...params, paging.limit, paging.offset]
+  );
+  const [{ total }] = await query(`SELECT COUNT(*) AS total FROM ratings r WHERE ${filter}`, params);
+  res.json({ reviews: await attachBookNames(reviews, 'book_id'), pagination: pagination(paging, total) });
 });
 
-app.delete('/reviews/:reviewId', authRequired, async (req, res) => {
-  const reviewId = Number(req.params.reviewId);
-  const pool = getPool();
-  
-  try {
-    const [[review]] = await pool.query(
-      'SELECT user_id FROM ratings WHERE id = ?',
-      [reviewId]
-    );
-    
-    if (!review) {
-      return res.status(404).json({ error: 'Review not found' });
-    }
-
-    const isAdmin = req.user.role === 'admin';
-    const isLibrarian = req.user.role === 'librarian';
-    const isOwner = review.user_id === req.user.id;
-    
-    if (!isAdmin && !isLibrarian && !isOwner) {
-      return res.status(403).json({ error: 'Not authorized to delete this review' });
-    }
-
-    await pool.query('DELETE FROM ratings WHERE id = ?', [reviewId]);
-    
-    return res.json({ ok: true, message: 'Review deleted successfully' });
-  } catch (e) {
-    console.error('Delete review error:', e);
-    return res.status(500).json({ error: 'Failed to delete review' });
-  }
+app.delete('/reviews/:id', signedIn, async (req, res) => {
+  const reviewId = check.id(req.params.id);
+  const [review] = await query('SELECT user_id, book_id FROM ratings WHERE id = ?', [reviewId]);
+  found(review, 'That review doesn’t exist.');
+  const own = review.user_id === req.user.id;
+  if (!own && req.user.role === 'member') throw new HttpError(403, 'You can only delete your own reviews.');
+  await query('DELETE FROM ratings WHERE id = ?', [reviewId]);
+  if (!own) await audit(req.user.id, 'review.deleted', 'review', reviewId, review);
+  res.json({ ok: true });
 });
 
-app.get('/me/loans', authRequired, async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT l.*, bc.book_id, b.title, b.cover_url, b.page_count, bc.barcode, 
-              GROUP_CONCAT(a.name SEPARATOR ', ') as author
-       FROM loans l
-       JOIN book_copies bc ON bc.id = l.copy_id
-       JOIN books b ON b.id = bc.book_id
-       LEFT JOIN book_authors ba ON ba.book_id = b.id
-       LEFT JOIN authors a ON a.id = ba.author_id
-       WHERE l.user_id = ? AND l.status IN ('active', 'late')
-       GROUP BY l.id
-       ORDER BY l.due_at ASC`,
-      [req.user.id]
-    );
-
-    await attachBookNames(pool, rows, 'book_id');
-    const loansWithFees = rows.map(loan => {
-      const currentLateFee = calculateLateFee(loan.due_at, null);
-      return {
-        ...loan,
-        current_late_fee: currentLateFee,
-        days_overdue: currentLateFee > 0 ? Math.ceil((new Date() - new Date(loan.due_at)) / (1000 * 60 * 60 * 24)) : 0
-      };
-    });
-    
-    return res.json({ loans: loansWithFees });
-  } catch (e) {
-    console.error('Get user loans error:', e);
-    return res.status(500).json({ error: 'Failed to fetch loans' });
+/** Add the book to the member’s favorites, or take it out if it is there. */
+app.post('/books/:id/favorite', signedIn, async (req, res) => {
+  const bookId = check.id(req.params.id);
+  const { affectedRows } = await query('DELETE FROM favorites WHERE user_id = ? AND book_id = ?', [req.user.id, bookId]);
+  if (!affectedRows) await query('INSERT IGNORE INTO favorites (user_id, book_id) SELECT ?, id FROM books WHERE id = ?', [req.user.id, bookId]);
+  if (!affectedRows) {
+    const [favorite] = await query('SELECT book_id FROM favorites WHERE user_id = ? AND book_id = ?', [req.user.id, bookId]);
+    found(favorite, 'We don’t have that book.');
   }
+  res.json({ favorited: !affectedRows });
 });
 
-app.get('/me/loans/history', authRequired, async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT l.*, bc.book_id, b.title, b.cover_url, b.page_count, bc.barcode,
-              GROUP_CONCAT(a.name SEPARATOR ', ') as author
-       FROM loans l
-       JOIN book_copies bc ON bc.id = l.copy_id
-       JOIN books b ON b.id = bc.book_id
-       LEFT JOIN book_authors ba ON ba.book_id = b.id
-       LEFT JOIN authors a ON a.id = ba.author_id
-       WHERE l.user_id = ? AND l.status = 'returned'
-       GROUP BY l.id
-       ORDER BY l.returned_at DESC
-       LIMIT 50`,
-      [req.user.id]
-    );
-
-    return res.json({ loans: await attachBookNames(pool, rows, 'book_id') });
-  } catch (e) {
-    console.error('Get loan history error:', e);
-    return res.status(500).json({ error: 'Failed to fetch loan history' });
-  }
+app.get('/me/favorites', signedIn, async (req, res) => {
+  res.json(await attachBookNames(await query(
+    `SELECT b.*, ar.avg_rating, ar.rating_count, f.created_at AS favorited_at
+     FROM favorites f JOIN books b ON b.id = f.book_id
+     LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
+     WHERE f.user_id = ? ORDER BY f.created_at DESC`, [req.user.id]
+  )));
 });
 
-app.post('/me/loans', authRequired, async (req, res) => {
-  const { book_id, duration_days = 14 } = req.body;
-  const pool = getPool();
-  
-  try {
-    if (!book_id) {
-      return res.status(400).json({ error: 'Book ID is required' });
-    }
+// ---------------------------------------------------------------------------
+// Loans
+// ---------------------------------------------------------------------------
+const LOANS = `SELECT l.*, bc.book_id, bc.barcode, b.title, b.cover_url, b.page_count
+               FROM loans l
+               JOIN book_copies bc ON bc.id = l.copy_id
+               JOIN books b ON b.id = bc.book_id
+               WHERE l.user_id = ?`;
 
-    const [[existingLoan]] = await pool.query(
-      `SELECT l.id FROM loans l
-       JOIN book_copies bc ON bc.id = l.copy_id
-       WHERE l.user_id = ? AND bc.book_id = ? AND l.status IN ('active', 'late')`,
-      [req.user.id, book_id]
-    );
-    
-    if (existingLoan) {
-      return res.status(400).json({ error: 'You already have this book borrowed' });
-    }
-
-    const [[availableCopy]] = await pool.query(
-      `SELECT bc.id FROM book_copies bc
-       WHERE bc.book_id = ? AND bc.is_available = TRUE
-       LIMIT 1`,
-      [book_id]
-    );
-    
-    if (!availableCopy) {
-      return res.status(400).json({ error: 'No copies available for this book' });
-    }
-
-    const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + duration_days);
-
-    const [result] = await pool.query(
-      'INSERT INTO loans (user_id, copy_id, due_at) VALUES (?, ?, ?)',
-      [req.user.id, availableCopy.id, dueDate]
-    );
-
-    await pool.query(
-      'UPDATE book_copies SET is_available = FALSE WHERE id = ?',
-      [availableCopy.id]
-    );
-    
-    return res.json({ 
-      ok: true, 
-      message: 'Book borrowed successfully',
-      loan_id: result.insertId,
-      due_date: dueDate
-    });
-  } catch (e) {
-    console.error('Borrow book error:', e);
-    return res.status(500).json({ error: 'Failed to borrow book' });
-  }
+app.get('/me/loans', signedIn, async (req, res) => {
+  const loans = await query(`${LOANS} AND l.status IN ${OUT} ORDER BY l.due_at`, [req.user.id]);
+  loans.forEach(loan => { loan.current_late_fee = lateFee(loan.due_at); });
+  res.json({ loans: await attachBookNames(loans, 'book_id') });
 });
 
-app.post('/me/loans/:loanId/return', authRequired, async (req, res) => {
-  const loanId = Number(req.params.loanId);
-  const pool = getPool();
-  
-  try {
-    const [[loan]] = await pool.query(
-      'SELECT * FROM loans WHERE id = ? AND user_id = ? AND status IN ("active", "late")',
-      [loanId, req.user.id]
-    );
-    
-    if (!loan) {
-      return res.status(404).json({ error: 'Loan not found or already returned' });
-    }
-
-    const lateFee = calculateLateFee(loan.due_at, new Date());
-
-    await pool.query(
-      'UPDATE loans SET status = "returned", returned_at = NOW(), late_fee = ? WHERE id = ?',
-      [lateFee, loanId]
-    );
-
-    await pool.query(
-      'UPDATE book_copies SET is_available = TRUE WHERE id = ?',
-      [loan.copy_id]
-    );
-
-    const message = lateFee > 0 
-      ? `Book returned successfully. Late fee: Rp. ${lateFee.toLocaleString('id-ID')}`
-      : 'Book returned successfully';
-    
-    return res.json({ 
-      ok: true, 
-      message: message,
-      late_fee: lateFee 
-    });
-  } catch (e) {
-    console.error('Return book error:', e);
-    return res.status(500).json({ error: 'Failed to return book' });
-  }
+app.get('/me/loans/history', signedIn, async (req, res) => {
+  const loans = await query(`${LOANS} AND l.status = 'returned' ORDER BY l.returned_at DESC LIMIT 50`, [req.user.id]);
+  res.json({ loans: await attachBookNames(loans, 'book_id') });
 });
 
-app.post('/me/loans/:loanId/extend', authRequired, async (req, res) => {
-  const loanId = Number(req.params.loanId);
-  const { days } = req.body;
-  const pool = getPool();
-  
-  try {
-    if (!days || days < 1 || days > 7) {
-      return res.status(400).json({ error: 'Extension must be between 1 and 7 days' });
-    }
+app.post('/me/loans', signedIn, async (req, res) => {
+  const bookId = check.id(req.body.book_id, 'Book ID');
+  const days = req.body.duration_days ?? 14;
+  if (!LOAN_DAYS.includes(days)) throw new HttpError(400, 'Borrow a book for 7, 14, 21 or 30 days.');
 
-    const [[loan]] = await pool.query(
-      'SELECT * FROM loans WHERE id = ? AND user_id = ? AND status IN ("active", "late")',
-      [loanId, req.user.id]
+  const loan = await transaction(async conn => {
+    // Locking the member first makes two requests from them wait for each other.
+    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.user.id]);
+    const [out] = await conn.query(
+      `SELECT bc.book_id FROM loans l JOIN book_copies bc ON bc.id = l.copy_id
+       WHERE l.user_id = ? AND l.status IN ${OUT}`, [req.user.id]
     );
-    
-    if (!loan) {
-      return res.status(404).json({ error: 'Loan not found or already returned' });
-    }
+    if (out.some(item => item.book_id === bookId)) throw new HttpError(409, 'You already have this book.');
+    if (out.length >= MAX_LOANS) throw new HttpError(409, `You can have ${MAX_LOANS} books out at a time. Return one first.`);
 
-    const now = new Date();
-    const dueDate = new Date(loan.due_at);
-    if (dueDate < now) {
-      return res.status(400).json({ error: 'Cannot extend overdue loans. Please return the book first.' });
-    }
-
-    const newDueDate = new Date(loan.due_at);
-    newDueDate.setDate(newDueDate.getDate() + Number(days));
-
-    await pool.query(
-      'UPDATE loans SET due_at = ?, status = "active" WHERE id = ?',
-      [newDueDate, loanId]
+    const [[copy]] = await conn.query(
+      'SELECT id FROM book_copies WHERE book_id = ? AND is_available = 1 LIMIT 1 FOR UPDATE', [bookId]
     );
-    
-    return res.json({ 
-      ok: true, 
-      message: `Due date extended by ${days} day(s)`,
-      new_due_date: newDueDate
-    });
-  } catch (e) {
-    console.error('Extend loan error:', e);
-    return res.status(500).json({ error: 'Failed to extend loan' });
-  }
+    if (!copy) throw new HttpError(409, 'All copies of this book are out.');
+    await conn.query('UPDATE book_copies SET is_available = 0 WHERE id = ?', [copy.id]);
+    const due = new Date(Date.now() + days * DAY);
+    const [{ insertId }] = await conn.query(
+      'INSERT INTO loans (user_id, copy_id, due_at) VALUES (?, ?, ?)', [req.user.id, copy.id, due]
+    );
+    return { loan_id: insertId, due_date: due };
+  });
+  res.json({ ok: true, ...loan });
 });
 
-app.post('/books/:bookId/favorite', authRequired, async (req, res) => {
-  const bookId = Number(req.params.bookId);
-  const pool = getPool();
-  try {
-    await pool.query(
-      `INSERT INTO favorites (user_id, book_id, created_at) VALUES (?, ?, NOW())`,
-      [req.user.id, bookId]
-    );
-    return res.json({ favorited: true });
-  } catch (e) {
-    await pool.query(`DELETE FROM favorites WHERE user_id = ? AND book_id = ?`, [req.user.id, bookId]);
-    return res.json({ favorited: false });
-  }
+/** Find one of the member’s own loans that is still out, and hold it for this change. */
+async function lockLoan(conn, req) {
+  const [[loan]] = await conn.query(
+    `SELECT * FROM loans WHERE id = ? AND user_id = ? AND status IN ${OUT} FOR UPDATE`,
+    [check.id(req.params.id), req.user.id]
+  );
+  return found(loan, 'That loan doesn’t exist, or the book is already back.');
+}
+
+app.post('/me/loans/:id/return', signedIn, async (req, res) => {
+  const fee = await transaction(async conn => {
+    const loan = await lockLoan(conn, req);
+    const owed = lateFee(loan.due_at);
+    await conn.query("UPDATE loans SET status = 'returned', returned_at = NOW(), late_fee = ? WHERE id = ?", [owed, loan.id]);
+    await conn.query('UPDATE book_copies SET is_available = 1 WHERE id = ?', [loan.copy_id]);
+    return owed;
+  });
+  res.json({ ok: true, late_fee: fee });
 });
 
-app.get('/me/favorites', authRequired, async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT b.*, ar.avg_rating, ar.rating_count, f.created_at as favorited_at
-       FROM favorites f 
-       JOIN books b ON b.id = f.book_id
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       WHERE f.user_id = ? 
-       ORDER BY f.created_at DESC`,
-      [req.user.id]
-    );
-    return res.json(await attachBookNames(pool, rows));
-  } catch (e) {
-    console.error('Get favorites error:', e);
-    return res.status(500).json({ error: 'Failed to fetch favorites' });
-  }
+app.post('/me/loans/:id/extend', signedIn, async (req, res) => {
+  const days = check.integer(req.body.days, 'Days', { min: 1, max: 7, required: true });
+  const due = await transaction(async conn => {
+    const loan = await lockLoan(conn, req);
+    if (new Date(loan.due_at) < new Date()) throw new HttpError(409, 'This book is overdue. Return it first.');
+    const newDue = new Date(new Date(loan.due_at).getTime() + days * DAY);
+    if (newDue - new Date(loan.borrowed_at) > MAX_LOAN_LENGTH * DAY) {
+      throw new HttpError(409, `You can keep a book for ${MAX_LOAN_LENGTH} days in total.`);
+    }
+    await conn.query('UPDATE loans SET due_at = ? WHERE id = ?', [newDue, loan.id]);
+    return newDue;
+  });
+  res.json({ ok: true, new_due_date: due });
 });
 
-app.get('/me/collections', authRequired, async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT c.*, COUNT(ci.book_id) as book_count
-       FROM collections c
-       LEFT JOIN collection_items ci ON ci.collection_id = c.id
-       WHERE c.user_id = ?
-       GROUP BY c.id
-       ORDER BY c.created_at DESC`,
-      [req.user.id]
-    );
-    return res.json(rows);
-  } catch (e) {
-    console.error('Get collections error:', e);
-    return res.status(500).json({ error: 'Failed to fetch collections' });
-  }
-});
-
-app.get('/me/collections/:id/books', authRequired, async (req, res) => {
-  const collectionId = Number(req.params.id);
-  const pool = getPool();
-  try {
-    const [[collection]] = await pool.query(
-      'SELECT id FROM collections WHERE id = ? AND user_id = ?',
-      [collectionId, req.user.id]
-    );
-    
-    if (!collection) {
-      return res.status(404).json({ error: 'Collection not found' });
-    }
-    
-    const [rows] = await pool.query(
-      `SELECT b.*, ar.avg_rating, ar.rating_count, ci.added_at, ci.note
-       FROM collection_items ci
-       JOIN books b ON b.id = ci.book_id
-       LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
-       WHERE ci.collection_id = ?
-       ORDER BY ci.added_at DESC`,
-      [collectionId]
-    );
-    return res.json(await attachBookNames(pool, rows));
-  } catch (e) {
-    console.error('Get collection books error:', e);
-    return res.status(500).json({ error: 'Failed to fetch collection books' });
-  }
-});
-
-app.post('/me/collections', authRequired, async (req, res) => {
-  const { name, description = '', is_public = false } = req.body;
-  
-  if (!name || name.trim().length === 0) {
-    return res.status(400).json({ error: 'Collection name is required' });
-  }
-  
-  const pool = getPool();
-  try {
-    const [result] = await pool.query(
-      `INSERT INTO collections (user_id, name, description, is_public, created_at)
-       VALUES (?, ?, ?, ?, NOW())`,
-      [req.user.id, name.trim(), description.trim(), !!is_public]
-    );
-    
-    return res.status(201).json({ 
-      id: result.insertId, 
-      message: 'Collection created successfully' 
-    });
-  } catch (e) {
-    console.error('Create collection error:', e);
-    return res.status(500).json({ error: 'Failed to create collection' });
-  }
-});
-
-app.put('/me/collections/:id', authRequired, async (req, res) => {
-  const collectionId = Number(req.params.id);
-  const { name, description, is_public } = req.body;
-  
-  const pool = getPool();
-  try {
-    const [[collection]] = await pool.query(
-      'SELECT id FROM collections WHERE id = ? AND user_id = ?',
-      [collectionId, req.user.id]
-    );
-    
-    if (!collection) {
-      return res.status(404).json({ error: 'Collection not found' });
-    }
-    
-    const setClause = [];
-    const values = [];
-    
-    if (name !== undefined) {
-      setClause.push('name = ?');
-      values.push(name.trim());
-    }
-    if (description !== undefined) {
-      setClause.push('description = ?');
-      values.push(description.trim());
-    }
-    if (is_public !== undefined) {
-      setClause.push('is_public = ?');
-      values.push(!!is_public);
-    }
-    
-    if (setClause.length === 0) {
-      return res.status(400).json({ error: 'No fields to update' });
-    }
-    
-    values.push(collectionId);
-    
-    await pool.query(
-      `UPDATE collections SET ${setClause.join(', ')} WHERE id = ?`,
-      values
-    );
-    
-    return res.json({ ok: true, message: 'Collection updated successfully' });
-  } catch (e) {
-    console.error('Update collection error:', e);
-    return res.status(500).json({ error: 'Failed to update collection' });
-  }
-});
-
-app.delete('/me/collections/:id', authRequired, async (req, res) => {
-  const collectionId = Number(req.params.id);
-  const pool = getPool();
-  try {
-    const [[collection]] = await pool.query(
-      'SELECT id FROM collections WHERE id = ? AND user_id = ?',
-      [collectionId, req.user.id]
-    );
-    
-    if (!collection) {
-      return res.status(404).json({ error: 'Collection not found' });
-    }
-
-    await pool.query('DELETE FROM collections WHERE id = ?', [collectionId]);
-    
-    return res.json({ ok: true, message: 'Collection deleted successfully' });
-  } catch (e) {
-    console.error('Delete collection error:', e);
-    return res.status(500).json({ error: 'Failed to delete collection' });
-  }
-});
-
-app.post('/me/collections/:id/books', authRequired, async (req, res) => {
-  const collectionId = Number(req.params.id);
-  const { book_id, note = '' } = req.body;
-  
-  if (!book_id) {
-    return res.status(400).json({ error: 'Book ID is required' });
-  }
-  
-  const pool = getPool();
-  try {
-    const [[collection]] = await pool.query(
-      'SELECT id FROM collections WHERE id = ? AND user_id = ?',
-      [collectionId, req.user.id]
-    );
-    
-    if (!collection) {
-      return res.status(404).json({ error: 'Collection not found' });
-    }
-
-    const [[book]] = await pool.query('SELECT id FROM books WHERE id = ?', [book_id]);
-    if (!book) {
-      return res.status(404).json({ error: 'Book not found' });
-    }
-  
-    const [[existing]] = await pool.query(
-      'SELECT collection_id FROM collection_items WHERE collection_id = ? AND book_id = ?',
-      [collectionId, book_id]
-    );
-    
-    if (existing) {
-      return res.status(400).json({ error: 'Book already in collection' });
-    }
-
-    await pool.query(
-      `INSERT INTO collection_items (collection_id, book_id, added_at, note)
-       VALUES (?, ?, NOW(), ?)`,
-      [collectionId, book_id, note.trim()]
-    );
-    
-    return res.json({ ok: true, message: 'Book added to collection successfully' });
-  } catch (e) {
-    console.error('Add book to collection error:', e);
-    return res.status(500).json({ error: 'Failed to add book to collection' });
-  }
-});
-
-app.delete('/me/collections/:id/books/:bookId', authRequired, async (req, res) => {
-  const collectionId = Number(req.params.id);
-  const bookId = Number(req.params.bookId);
-  const pool = getPool();
-  try {
-    const [[collection]] = await pool.query(
-      'SELECT id FROM collections WHERE id = ? AND user_id = ?',
-      [collectionId, req.user.id]
-    );
-    
-    if (!collection) {
-      return res.status(404).json({ error: 'Collection not found' });
-    }
-
-    const [result] = await pool.query(
-      'DELETE FROM collection_items WHERE collection_id = ? AND book_id = ?',
-      [collectionId, bookId]
-    );
-    
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'Book not found in collection' });
-    }
-    
-    return res.json({ ok: true, message: 'Book removed from collection successfully' });
-  } catch (e) {
-    console.error('Remove book from collection error:', e);
-    return res.status(500).json({ error: 'Failed to remove book from collection' });
-  }
-});
-
-// -----------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 // Collections
-// -----------------------------------------------------------------------------
-app.post('/collections', authRequired, async (req, res) => {
-  const { name = 'My Collection', is_default = false, is_public = false } = req.body;
-  const pool = getPool();
-  try {
-    const [result] = await pool.query(
-      `INSERT INTO collections (user_id, name, is_default, is_public, created_at)
-       VALUES (?, ?, ?, ?, NOW())`,
-      [req.user.id, name, !!is_default, !!is_public]
-    );
-    return res.status(201).json({ id: result.insertId });
-  } catch (e) {
-    console.error('Create collection error:', e);
-    return res.status(500).json({ error: 'Failed to create collection' });
+// ---------------------------------------------------------------------------
+/** Stop unless the collection in the URL belongs to the member. */
+async function ownCollection(req, res, next) {
+  req.collectionId = check.id(req.params.id);
+  const [collection] = await query(
+    'SELECT id FROM collections WHERE id = ? AND user_id = ?', [req.collectionId, req.user.id]
+  );
+  found(collection, 'That collection doesn’t exist.');
+  next();
+}
+
+app.get('/me/collections', signedIn, async (req, res) => {
+  res.json(await query(
+    `SELECT c.*, (SELECT COUNT(*) FROM collection_items ci WHERE ci.collection_id = c.id) AS book_count
+     FROM collections c WHERE c.user_id = ? ORDER BY c.created_at DESC, c.id DESC`, [req.user.id]
+  ));
+});
+
+app.post('/me/collections', signedIn, async (req, res) => {
+  const name = check.text(req.body.name, 'Name', { max: 255, required: true });
+  const description = check.text(req.body.description, 'Description', { max: 1000 });
+  const isPublic = check.boolean(req.body.is_public ?? false, 'Public');
+  const { insertId } = await query(
+    'INSERT INTO collections (user_id, name, description, is_public) VALUES (?, ?, ?, ?)',
+    [req.user.id, name, description, isPublic]
+  );
+  res.status(201).json({ id: insertId });
+});
+
+app.put('/me/collections/:id', signedIn, ownCollection, async (req, res) => {
+  const changes = {};
+  if (req.body.name !== undefined) changes.name = check.text(req.body.name, 'Name', { max: 255, required: true });
+  if (req.body.description !== undefined) changes.description = check.text(req.body.description, 'Description', { max: 1000 });
+  if (req.body.is_public !== undefined) changes.is_public = check.boolean(req.body.is_public, 'Public');
+  const names = Object.keys(changes);
+  if (!names.length) throw new HttpError(400, 'There is nothing to change.');
+  await query(
+    `UPDATE collections SET ${names.map(name => `${name} = ?`).join(', ')} WHERE id = ?`,
+    [...Object.values(changes), req.collectionId]
+  );
+  res.json({ ok: true });
+});
+
+app.delete('/me/collections/:id', signedIn, ownCollection, async (req, res) => {
+  await query('DELETE FROM collections WHERE id = ?', [req.collectionId]);
+  res.json({ ok: true });
+});
+
+app.get('/me/collections/:id/books', signedIn, ownCollection, async (req, res) => {
+  res.json(await attachBookNames(await query(
+    `SELECT b.*, ar.avg_rating, ar.rating_count, ci.added_at, ci.note
+     FROM collection_items ci JOIN books b ON b.id = ci.book_id
+     LEFT JOIN book_avg_ratings ar ON ar.book_id = b.id
+     WHERE ci.collection_id = ? ORDER BY ci.added_at DESC`, [req.collectionId]
+  )));
+});
+
+app.post('/me/collections/:id/books', signedIn, ownCollection, async (req, res) => {
+  const bookId = check.id(req.body.book_id, 'Book ID');
+  const note = check.text(req.body.note, 'Note', { max: 1000 });
+  const [existing] = await query(
+    'SELECT book_id FROM collection_items WHERE collection_id = ? AND book_id = ?', [req.collectionId, bookId]
+  );
+  if (existing) throw new HttpError(409, 'This book is already in that collection.');
+  await query('INSERT INTO collection_items (collection_id, book_id, note) VALUES (?, ?, ?)', [req.collectionId, bookId, note]);
+  res.json({ ok: true });
+});
+
+app.delete('/me/collections/:id/books/:bookId', signedIn, ownCollection, async (req, res) => {
+  const { affectedRows } = await query(
+    'DELETE FROM collection_items WHERE collection_id = ? AND book_id = ?', [req.collectionId, check.id(req.params.bookId)]
+  );
+  found(affectedRows, 'That book isn’t in this collection.');
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Health, unknown addresses and errors
+// ---------------------------------------------------------------------------
+app.get('/health/db', async (req, res) => {
+  await query('SELECT 1');
+  res.json({ ok: true });
+});
+
+app.use(() => { throw new HttpError(404, 'There is nothing at this address.'); });
+
+/** Database errors that come from what someone typed, not from a fault. */
+function databaseProblem(error) {
+  if (error.code === 'ER_DUP_ENTRY') {
+    const key = String(error.sqlMessage).split("for key '").pop();
+    if (key.includes('username')) return 'That username is taken.';
+    if (key.includes('email')) return 'That email address can’t be used.';
+    if (key.includes('isbn_13')) return 'Another book has that ISBN-13.';
+    return 'That is already saved.';
   }
+  return error.code === 'ER_NO_REFERENCED_ROW_2' ? 'One of those items doesn’t exist. Check the IDs.' : null;
+}
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
+  const problem = databaseProblem(error);
+  if (problem) return res.status(409).json({ error: problem });
+  if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ error: 'That request isn’t valid.' });
+  console.error(`${req.method} ${req.path} failed:`, error);
+  res.status(500).json({ error: 'Something went wrong on our side. Try again.' });
 });
 
-app.post('/collections/:id/items', authRequired, async (req, res) => {
-  const collectionId = Number(req.params.id);
-  const { book_id, note } = req.body;
-  const pool = getPool();
-  try {
-    await pool.query(
-      `INSERT INTO collection_items (collection_id, book_id, added_at, note)
-       VALUES (?, ?, NOW(), ?)`,
-      [collectionId, book_id, note || null]
-    );
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Add collection item error:', e);
-    return res.status(500).json({ error: 'Failed to add item' });
-  }
-});
+getPool(); // Stops here, with an explanation, when the database settings are missing.
 
-app.delete('/collections/:id/items/:bookId', authRequired, async (req, res) => {
-  const collectionId = Number(req.params.id);
-  const bookId = Number(req.params.bookId);
-  const pool = getPool();
-  try {
-    await pool.query(
-      `DELETE FROM collection_items WHERE collection_id = ? AND book_id = ?`,
-      [collectionId, bookId]
-    );
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Remove collection item error:', e);
-    return res.status(500).json({ error: 'Failed to remove item' });
-  }
-});
-
-// -----------------------------------------------------------------------------
-// Recommendations
-// -----------------------------------------------------------------------------
-app.post('/books/:bookId/recommend', authRequired, async (req, res) => {
-  const bookId = Number(req.params.bookId);
-  const { to_user_id = null, message = null } = req.body;
-  const pool = getPool();
-  try {
-    await pool.query(
-      `INSERT INTO recommendations (book_id, from_user_id, to_user_id, message, created_at)
-       VALUES (?, ?, ?, ?, NOW())`,
-      [bookId, req.user.id, to_user_id, message || null]
-    );
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Recommend book error:', e);
-    return res.status(500).json({ error: 'Failed to recommend book' });
-  }
-});
-
-app.get('/me/recommendations', authRequired, async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT r.*, b.title
-       FROM recommendations r
-       JOIN books b ON b.id = r.book_id
-       WHERE r.to_user_id = ? OR r.to_user_id IS NULL
-       ORDER BY r.created_at DESC`,
-      [req.user.id]
-    );
-    return res.json(rows);
-  } catch (e) {
-    console.error('Get recommendations error:', e);
-    return res.status(500).json({ error: 'Failed to fetch recommendations' });
-  }
-});
-
-// -----------------------------------------------------------------------------
-// Borrowing (copies, loans)
-// -----------------------------------------------------------------------------
-app.get('/books/:bookId/copies', async (req, res) => {
-  const bookId = Number(req.params.bookId);
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT c.*, br.name AS branch_name
-       FROM book_copies c JOIN branches br ON br.id = c.branch_id
-       WHERE c.book_id = ? ORDER BY br.name`,
-      [bookId]
-    );
-    return res.json(rows);
-  } catch (e) {
-    console.error('Get copies error:', e);
-    return res.status(500).json({ error: 'Failed to fetch copies' });
-  }
-});
-
-app.post('/loans', authRequired, async (req, res) => {
-  const { copy_id, days = 14 } = req.body;
-  const pool = getPool();
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [[active]] = await conn.query(
-      `SELECT id FROM loans WHERE copy_id = ? AND returned_at IS NULL LIMIT 1`, [copy_id]
-    );
-    if (active) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Copy already loaned' });
-    }
-    const [result] = await conn.query(
-      `INSERT INTO loans (user_id, copy_id, borrowed_at, due_at, status, created_at)
-       VALUES (?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY), 'active', NOW())`,
-      [req.user.id, copy_id, days]
-    );
-    await conn.commit();
-    return res.status(201).json({ id: result.insertId });
-  } catch (e) {
-    await conn.rollback();
-    console.error('Create loan error:', e);
-    return res.status(500).json({ error: 'Failed to create loan' });
-  } finally {
-    conn.release();
-  }
-});
-
-app.post('/loans/:id/return', authRequired, async (req, res) => {
-  const loanId = Number(req.params.id);
-  const pool = getPool();
-  try {
-    await pool.query(
-      `UPDATE loans SET returned_at = NOW(), status = 'returned' WHERE id = ? AND user_id = ?`,
-      [loanId, req.user.id]
-    );
-    return res.json({ ok: true });
-  } catch (e) {
-    console.error('Return loan error:', e);
-    return res.status(500).json({ error: 'Failed to return loan' });
-  }
-});
-
-app.get('/me/loans', authRequired, async (req, res) => {
-  const pool = getPool();
-  try {
-    const [rows] = await pool.query(
-      `SELECT l.*, 
-              CASE WHEN l.returned_at IS NULL AND NOW() > l.due_at THEN 'late'
-                   WHEN l.returned_at IS NULL THEN 'active'
-                   ELSE 'returned' END AS derived_status,
-              b.title, c.barcode
-       FROM loans l
-       JOIN book_copies c ON c.id = l.copy_id
-       JOIN books b ON b.id = c.book_id
-       WHERE l.user_id = ?
-       ORDER BY l.borrowed_at DESC`, [req.user.id]
-    );
-    return res.json(rows);
-  } catch (e) {
-    console.error('Get loans error:', e);
-    return res.status(500).json({ error: 'Failed to fetch loans' });
-  }
-});
-
-// -----------------------------------------------------------------------------
-// Account Settings Routes
-// -----------------------------------------------------------------------------
-app.get('/me/profile', authRequired, async (req, res) => {
-  try {
-    const pool = getPool();
-    const [rows] = await pool.query(
-      'SELECT id, username, email, role, created_at FROM users WHERE id = ?',
-      [req.user.id]
-    );
-    
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-    
-    return res.json(rows[0]);
-  } catch (e) {
-    console.error('Get profile error:', e);
-    return res.status(500).json({ error: 'Failed to fetch profile' });
-  }
-});
-
-app.put('/me/profile', authRequired, async (req, res) => {
-  try {
-    const { username, email } = req.body;
-    const pool = getPool();
-
-    if (username) {
-      const [[existing]] = await pool.query(
-        'SELECT id FROM users WHERE username = ? AND id != ? LIMIT 1',
-        [username, req.user.id]
-      );
-      if (existing) {
-        return res.status(400).json({ error: 'Username already exists' });
-      }
-    }
-
-    const setClause = [];
-    const values = [];
-    
-    if (username !== undefined) {
-      setClause.push('username = ?');
-      values.push(username);
-    }
-    if (email !== undefined) {
-      setClause.push('email = ?');
-      values.push(email);
-    }
-    
-    if (setClause.length === 0) {
-      return res.status(400).json({ error: 'No fields to update' });
-    }
-    
-    values.push(req.user.id);
-    
-    const [result] = await pool.query(
-      `UPDATE users SET ${setClause.join(', ')}, updated_at = NOW() WHERE id = ?`,
-      values
-    );
-    
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-    
-    return res.json({ ok: true, message: 'Profile updated successfully' });
-  } catch (e) {
-    console.error('Update profile error:', e);
-    return res.status(500).json({ error: 'Failed to update profile' });
-  }
-});
-
-app.put('/me/password', authRequired, async (req, res) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-    
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ error: 'Current password and new password are required' });
-    }
-    
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters long' });
-    }
-    
-    const pool = getPool();
-
-    const [rows] = await pool.query(
-      'SELECT password_hash FROM users WHERE id = ?',
-      [req.user.id]
-    );
-    
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const valid = await bcrypt.compare(currentPassword, rows[0].password_hash);
-    if (!valid) {
-      return res.status(400).json({ error: 'Current password is incorrect' });
-    }
-
-    const salt = await bcrypt.genSalt();
-    const hashedNewPassword = await bcrypt.hash(newPassword, salt);
-
-    await pool.query(
-      'UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?',
-      [hashedNewPassword, req.user.id]
-    );
-    
-    return res.json({ ok: true, message: 'Password changed successfully' });
-  } catch (e) {
-    console.error('Change password error:', e);
-    return res.status(500).json({ error: 'Failed to change password' });
-  }
-});
-
-app.delete('/me/account', authRequired, async (req, res) => {
-  try {
-    const { password } = req.body;
-    
-    if (!password) {
-      return res.status(400).json({ error: 'Password is required to delete account' });
-    }
-    
-    const pool = getPool();
-
-    const [rows] = await pool.query(
-      'SELECT password_hash FROM users WHERE id = ?',
-      [req.user.id]
-    );
-    
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const valid = await bcrypt.compare(password, rows[0].password_hash);
-    if (!valid) {
-      return res.status(400).json({ error: 'Password is incorrect' });
-    }
-
-    const [result] = await pool.query('DELETE FROM users WHERE id = ?', [req.user.id]);
-    
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-    
-    return res.json({ ok: true, message: 'Account deleted successfully' });
-  } catch (e) {
-    console.error('Delete account error:', e);
-    return res.status(500).json({ error: 'Failed to delete account' });
-  }
-});
-
-// -----------------------------------------------------------------------------
-// Stats endpoint to get real-time database counts
-// -----------------------------------------------------------------------------
-app.get('/api/stats', async (req, res) => {
-  try {
-    const pool = getPool();
-    const [bookCountResult] = await pool.execute('SELECT COUNT(*) as count FROM books');
-    const booksCount = bookCountResult[0].count;
-    const [userCountResult] = await pool.execute('SELECT COUNT(*) as count FROM users WHERE is_active = 1');
-    const activeUsersCount = userCountResult[0].count;
-    
-    res.json({
-      booksAvailable: booksCount,
-      activeMembers: activeUsersCount
-    });
-  } catch (error) {
-    console.error('Error fetching stats:', error);
-    res.status(500).json({ error: 'Failed to fetch stats' });
-  }
-});
-
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
-
-const port = process.env.PORT || 3000;
-app.listen(port, "0.0.0.0", () => console.log(`Listening on ${port}`));
+const port = Number(process.env.PORT) || 3000;
+// Only this computer can reach Libly until it runs in production.
+const host = process.env.HOST || (production ? '0.0.0.0' : '127.0.0.1');
+app.listen(port, host, () => console.log(`Libly is running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`));

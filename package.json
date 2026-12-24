@@ -4,16 +4,21 @@
   "private": true,
   "description": "A library management system: browse, borrow, rate and collect books",
   "author": "Cara Notte",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node Libly/server.js",
-    "dev": "nodemon Libly/server.js"
+    "dev": "nodemon Libly/server.js",
+    "create-admin": "node Libly/create-admin.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.15.1"
   },

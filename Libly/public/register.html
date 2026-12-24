@@ -23,15 +23,15 @@
             <form id="registerForm">
                 <label class="field">Username
                     <input name="username" required minlength="3" maxlength="50" autocomplete="username" aria-describedby="usernameHint">
-                    <small id="usernameHint">At least 3 characters. Other members see it on your reviews.</small>
+                    <small id="usernameHint">3 to 50 letters, numbers, dots, dashes or underscores. Other members see it.</small>
                 </label>
                 <div class="field">
                     <label for="password">Password</label>
                     <span class="password">
-                        <input type="password" id="password" name="password" required minlength="6" autocomplete="new-password" aria-describedby="passwordHint">
+                        <input type="password" id="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="passwordHint">
                         <button type="button" class="text-btn" data-reveal="password" aria-label="Show password">Show</button>
                     </span>
-                    <small id="passwordHint">At least 6 characters</small>
+                    <small id="passwordHint">At least 8 characters, and not your username</small>
                 </div>
                 <div class="field">
                     <label for="confirmPassword">Password again</label>

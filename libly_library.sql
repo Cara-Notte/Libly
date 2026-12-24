@@ -418,7 +418,7 @@ CREATE TABLE `book_copies` (
 --
 
 INSERT INTO `book_copies` (`id`, `book_id`, `branch_id`, `barcode`, `is_available`, `created_at`) VALUES
-(1, 1, 1, '1984-MAIN-001', 0, '2025-10-06 19:04:07'),
+(1, 1, 1, '1984-MAIN-001', 1, '2025-10-06 19:04:07'),
 (2, 1, 2, '1984-WEST-001', 1, '2025-10-06 19:04:07'),
 (3, 2, 1, 'PAP-MAIN-001', 1, '2025-10-06 19:04:07'),
 (4, 2, 2, 'PAP-WEST-001', 1, '2025-10-06 19:04:07'),
@@ -460,7 +460,7 @@ INSERT INTO `book_copies` (`id`, `book_id`, `branch_id`, `barcode`, `is_availabl
 (40, 25, 2, 'DUNE-WEST-001', 1, '2025-11-18 10:00:00'),
 (41, 26, 1, 'NOTW-MAIN-001', 1, '2025-11-18 10:00:00'),
 (42, 26, 2, 'NOTW-WEST-001', 1, '2025-11-18 10:00:00'),
-(43, 27, 1, 'AGT-MAIN-001', 0, '2025-11-18 10:00:00'),
+(43, 27, 1, 'AGT-MAIN-001', 1, '2025-11-18 10:00:00'),
 (44, 27, 2, 'AGT-WEST-001', 1, '2025-11-18 10:00:00'),
 (45, 28, 1, 'TWOK-MAIN-001', 1, '2025-11-18 10:00:00'),
 (46, 28, 2, 'TWOK-WEST-001', 1, '2025-11-18 10:00:00'),
@@ -772,16 +772,6 @@ CREATE TABLE `favorites` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `favorites`
---
-
-INSERT INTO `favorites` (`user_id`, `book_id`, `created_at`) VALUES
-(2, 1, '2025-10-19 10:23:36'),
-(2, 7, '2025-10-19 02:01:07'),
-(5, 44, '2025-10-19 10:25:08'),
-(6, 44, '2025-10-19 10:25:35');
-
 -- --------------------------------------------------------
 
 --
@@ -898,75 +888,6 @@ CREATE TABLE `ratings` (
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `ratings`
---
-
-INSERT INTO `ratings` (`id`, `user_id`, `book_id`, `rating`, `review`, `created_at`, `updated_at`) VALUES
-(12, 2, 7, 5, 'goated', '2025-10-19 02:01:13', '2025-10-19 02:01:13'),
-(14, 5, 17, 5, 'Comfort adventure classic.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(15, 5, 18, 5, 'Epic start to the quest.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(16, 5, 19, 4, 'Helm’s Deep rules.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(17, 5, 20, 5, 'Perfect finale.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(18, 5, 25, 5, 'Spice must flow.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(19, 5, 26, 4, 'Kvothe’s origin hits.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(20, 5, 27, 5, 'Brutal, brilliant politics.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(21, 5, 28, 5, 'Roshar is wild.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(22, 5, 29, 4, 'Heists + magic = yes.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(23, 5, 30, 4, 'Gritty & funny.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(24, 6, 31, 5, 'Mind games on hard mode.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(25, 6, 32, 4, 'Big ideas, lean prose.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(26, 6, 33, 4, 'Cyberpunk blueprint.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(27, 6, 34, 5, 'Science + humor ftw.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(28, 6, 35, 4, 'Nerdy dopamine hit.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(29, 6, 4, 4, 'Fast & fierce dystopia.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(30, 6, 2, 5, 'Wit + romance perfection.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(31, 6, 38, 5, 'Still powerful.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(32, 6, 1, 5, 'Bleak & brilliant.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(33, 6, 40, 4, 'Jazz-age tragedy.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(34, 7, 13, 4, 'Gothic independence.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(35, 7, 14, 3, 'Toxic love, iconic.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(36, 7, 43, 4, 'Holden gonna Holden.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(37, 7, 44, 4, 'Cold, clinical, chilling.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(38, 7, 45, 5, 'Tiny book, huge bite.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(39, 7, 46, 4, 'River journey vibes.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(40, 7, 47, 3, 'Obsessive & oceanic.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(41, 7, 48, 5, 'Birth of SF + horror.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(42, 7, 49, 4, 'Atmosphere for days.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(43, 7, 50, 4, 'Beauty with a price.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(44, 8, 51, 4, 'Cozy and earnest.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(45, 8, 52, 5, 'Compulsively twisty.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(46, 8, 53, 5, 'Unreliable narrators—chef’s kiss.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(47, 8, 54, 3, 'Pacey puzzle-box.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(48, 8, 55, 5, 'Lecter = iconic.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(49, 8, 56, 5, 'Christie at peak.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(50, 8, 57, 4, 'Foggy moor chills.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(51, 8, 58, 5, 'All-time reveal.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(52, 8, 59, 4, 'Messy suburban secrets.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(53, 8, 60, 4, 'Addictive commuter noir.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(54, 9, 61, 5, 'Hotel horror masterclass.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(55, 9, 62, 4, 'Chilling reportage.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(56, 9, 63, 5, 'Last night I dreamt…', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(57, 9, 64, 4, 'Hardboiled gold.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(58, 9, 65, 4, 'Lean and lethal.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(59, 9, 66, 5, 'Charmingly sinister.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(60, 9, 67, 5, 'Devastating & tender.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(61, 9, 68, 5, 'Narrated by Death—wow.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(62, 9, 69, 4, 'Tiger on a lifeboat.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(63, 9, 70, 3, 'Simple fable, big vibes.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(64, 10, 71, 4, 'Bleak beauty.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(65, 10, 72, 3, 'Haunting narrator.', '2025-10-19 10:01:52', '2025-10-19 10:01:52'),
-(66, 10, 73, 4, 'Moving ensemble.', '2025-10-19 10:01:53', '2025-10-19 10:01:53'),
-(67, 10, 74, 4, 'Circus melancholy.', '2025-10-19 10:01:53', '2025-10-19 10:01:53'),
-(68, 10, 76, 4, 'Awkward, honest, warm.', '2025-10-19 10:01:53', '2025-10-19 10:01:53'),
-(69, 10, 79, 5, 'Heartbreaking resilience.', '2025-10-19 10:13:23', '2025-10-19 10:13:23'),
-(70, 10, 78, 5, 'Luminous prose.', '2025-10-19 10:13:23', '2025-10-19 10:13:23'),
-(71, 10, 75, 5, 'Bring tissues.', '2025-10-19 10:13:23', '2025-10-19 10:13:23'),
-(72, 10, 77, 5, 'Sisters in wartime.', '2025-10-19 10:13:23', '2025-10-19 10:13:23'),
-(73, 10, 81, 4, 'Timey-wimey romance.', '2025-10-19 10:13:23', '2025-10-19 10:13:23'),
-(76, 2, 1, 5, 'spooky', '2025-10-19 10:23:42', '2025-10-19 10:23:42'),
-(78, 5, 1, 5, 'weirdly great', '2025-10-19 10:24:54', '2025-10-19 10:24:54');
-
 -- --------------------------------------------------------
 
 --
@@ -1014,21 +935,6 @@ CREATE TABLE `users` (
   `last_login_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `users`
---
-
-INSERT INTO `users` (`id`, `username`, `email`, `password_hash`, `role`, `is_active`, `created_at`, `updated_at`, `last_login_at`) VALUES
-(2, 'cara', NULL, '$2b$10$V3c9WMWDoyL6R87a1wbPoegl0RwK3g1iXn3dPPNclEAMh9t6yen.K', 'admin', 1, '2025-10-18 23:56:45', '2025-10-19 02:01:56', NULL),
-(3, 'ratih', NULL, '$2b$10$.zGZXDxzHEpuYKIkD1uiIee2Mo3sxuUkqMgHyZwdO/5OQ9hLPQyFG', 'librarian', 1, '2025-10-19 02:04:05', '2025-10-19 09:51:49', NULL),
-(4, 'bagas', NULL, '$2b$10$VurJemzdmLaBhihKPPoFMOz.g0fE5U0gqz0pJG4xeHfdcA73m.PrG', 'librarian', 1, '2025-10-19 02:04:27', '2025-10-19 09:51:52', NULL),
-(5, 'nadia', NULL, '$2b$10$14A4WqSq9Rm9/5SSfnLAl.8SouVUZO7upejqmlO/9P6cIt4ZHDgMe', 'member', 1, '2025-10-19 09:48:59', '2025-10-19 09:51:18', NULL),
-(6, 'rafi', NULL, '$2b$10$7yH7aOXTyvFwO/4cgSZzr.e3BvjBVVVS5lUafHC6xyyuz3ttNvK/6', 'member', 1, '2025-10-19 09:49:14', '2025-10-19 09:49:14', NULL),
-(7, 'lintang', NULL, '$2b$10$x.1km7Y4mLlzvsvoGunYReLRt/nENGdPDfGznQps7xfFT8V1x0I.e', 'member', 1, '2025-10-19 09:49:28', '2025-10-19 09:49:28', NULL),
-(8, 'dewi', NULL, '$2b$10$CcOTFwwIpM1JY5H.o9arwekHRrZkRm/CPyylytXoC1D1jT2FT5JMu', 'member', 1, '2025-10-19 09:49:46', '2025-10-19 09:49:46', NULL),
-(9, 'tobias', NULL, '$2b$10$e0U8tPsW8PGGpR5TINvmSOtM1j.oWGrevdlPE2wt3XtFcXIfWGLOO', 'member', 1, '2025-10-19 09:49:59', '2025-10-19 09:49:59', NULL),
-(10, 'amara', NULL, '$2b$10$RBn9LsevbwXYZ7VlhgSzieBezHVcmpzv1TYYS5FH3gDcX9jF4GkKq', 'member', 1, '2025-10-19 09:50:13', '2025-10-19 09:50:13', NULL);
-
 -- --------------------------------------------------------
 
 --
@@ -1050,7 +956,7 @@ CREATE TABLE `user_identities` (
 --
 DROP TABLE IF EXISTS `books_uniq`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `books_uniq`  AS SELECT min(`books`.`id`) AS `id`, `books`.`title` AS `title`, `books`.`release_date` AS `release_date` FROM `books` GROUP BY `books`.`title`, `books`.`release_date` ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `books_uniq`  AS SELECT min(`books`.`id`) AS `id`, `books`.`title` AS `title`, `books`.`release_date` AS `release_date` FROM `books` GROUP BY `books`.`title`, `books`.`release_date` ;
 
 -- --------------------------------------------------------
 
@@ -1059,7 +965,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `book_avg_ratings`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `book_avg_ratings`  AS SELECT `b`.`id` AS `book_id`, coalesce(avg(`r`.`rating`),0) AS `avg_rating`, count(`r`.`id`) AS `rating_count` FROM (`books` `b` left join `ratings` `r` on(`r`.`book_id` = `b`.`id`)) GROUP BY `b`.`id` ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `book_avg_ratings`  AS SELECT `b`.`id` AS `book_id`, coalesce(avg(`r`.`rating`),0) AS `avg_rating`, count(`r`.`id`) AS `rating_count` FROM (`books` `b` left join `ratings` `r` on(`r`.`book_id` = `b`.`id`)) GROUP BY `b`.`id` ;
 
 --
 -- Indexes for dumped tables
@@ -1284,7 +1190,7 @@ ALTER TABLE `publishers`
 -- AUTO_INCREMENT for table `ratings`
 --
 ALTER TABLE `ratings`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=79;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `recommendations`
@@ -1302,7 +1208,7 @@ ALTER TABLE `search_tokens`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `user_identities`

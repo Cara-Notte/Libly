@@ -27,7 +27,7 @@
             <form id="profileForm">
                 <label class="field">Username
                     <input name="username" required minlength="3" maxlength="50" autocomplete="username" aria-describedby="usernameHint">
-                    <small id="usernameHint">3 to 50 characters</small>
+                    <small id="usernameHint">3 to 50 letters, numbers, dots, dashes or underscores</small>
                 </label>
                 <label class="field">Email (optional)
                     <input type="email" name="email" maxlength="255" autocomplete="email">
@@ -42,11 +42,11 @@
                     <input type="password" name="currentPassword" required autocomplete="current-password">
                 </label>
                 <label class="field">New password
-                    <input type="password" name="newPassword" required minlength="6" autocomplete="new-password" aria-describedby="passwordHint">
-                    <small id="passwordHint">At least 6 characters</small>
+                    <input type="password" name="newPassword" required minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="passwordHint">
+                    <small id="passwordHint">At least 8 characters, and not your username</small>
                 </label>
                 <label class="field">New password again
-                    <input type="password" name="confirmNewPassword" required minlength="6" autocomplete="new-password">
+                    <input type="password" name="confirmNewPassword" required minlength="8" maxlength="72" autocomplete="new-password">
                 </label>
                 <button type="submit" class="btn">Change password</button>
             </form>

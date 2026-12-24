@@ -3,23 +3,29 @@
 // ---------------------------------------------------------------------------
 // Session and requests
 // ---------------------------------------------------------------------------
+// The session itself is a cookie that scripts can't read. This only remembers
+// who is signed in, to draw the page. The server checks every request itself.
 const session = {
-    get token() { return localStorage.getItem('authToken'); },
     get username() { return localStorage.getItem('currentUser'); },
     get role() { return localStorage.getItem('currentUserRole'); },
     get userId() { return Number(localStorage.getItem('currentUserId')) || null; },
-    get signedIn() { return !!(this.token && this.username); },
-    save({ token, user }) {
-        localStorage.setItem('authToken', token);
+    get signedIn() { return !!this.username; },
+    save({ user }) {
         localStorage.setItem('currentUser', user.username);
         localStorage.setItem('currentUserRole', user.role);
         localStorage.setItem('currentUserId', user.id);
     },
     clear() {
-        ['authToken', 'currentUser', 'currentUserRole', 'currentUserId']
+        ['currentUser', 'currentUserRole', 'currentUserId']
             .forEach(key => localStorage.removeItem(key));
     }
 };
+
+// Older versions kept the session where any script could read it.
+if (localStorage.getItem('authToken')) {
+    localStorage.removeItem('authToken');
+    session.clear();
+}
 
 /** Send the visitor to the sign-in page unless they are signed in. */
 function requireSignIn() {
@@ -31,7 +37,6 @@ function requireSignIn() {
 
 async function api(path, { method = 'GET', body } = {}) {
     const headers = {};
-    if (session.token) headers.Authorization = `Bearer ${session.token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     let response;
@@ -49,7 +54,7 @@ async function api(path, { method = 'GET', body } = {}) {
     if (!response.ok) {
         const error = new Error(data?.error || data?.message || 'That didn’t work. Try again.');
         error.status = response.status;
-        if (response.status === 401 && session.token) {
+        if (response.status === 401 && session.signedIn) {
             session.clear();
             requireSignIn();
         }
