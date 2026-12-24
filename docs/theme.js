@@ -10,12 +10,32 @@ const theme = {
         document.documentElement.dataset.theme = this.current;
         document.dispatchEvent(new Event('themechange'));
     },
-    toggle() {
+    /**
+     * Change over with light that spreads from its source, or draws back into it.
+     * `source` is the element that was switched; without one it is the page's top.
+     */
+    change(source) {
+        const root = document.documentElement;
+        if (root.dataset.theme === this.current) return;
+        if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            this.apply();
+            return;
+        }
+        const box = source?.getBoundingClientRect();
+        const x = box ? box.left + box.width / 2 : innerWidth / 2;
+        const y = box ? box.top + box.height / 2 : 0;
+        root.style.setProperty('--from-x', `${x}px`);
+        root.style.setProperty('--from-y', `${y}px`);
+        root.style.setProperty('--reach', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`);
+        // A second click during the change cuts the first one short, which is fine.
+        document.startViewTransition(() => this.apply()).ready.catch(() => {});
+    },
+    toggle(source) {
         localStorage.setItem('theme', this.current === 'dark' ? 'light' : 'dark');
-        this.apply();
+        this.change(source);
     }
 };
 theme.apply();
 // Follow the device until someone picks, and keep other open tabs in step.
-theme.system.addEventListener('change', () => theme.apply());
-addEventListener('storage', event => { if (event.key === 'theme') theme.apply(); });
+theme.system.addEventListener('change', () => theme.change());
+addEventListener('storage', event => { if (event.key === 'theme') theme.change(); });

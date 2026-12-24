@@ -300,14 +300,16 @@ function renderShelf(container, books, options = {}) {
         }
         const shown = rows.reduce((sum, row) => sum + row.length, 0);
         const pickedId = picked?.dataset.id;
+        const flat = objects && shown === books.length ? layFlat(rows.at(-1), width - used) : [];
 
         container.innerHTML = rows.map((row, i) => {
             const partial = i === rows.length - 1 && shown === books.length;
+            const lying = partial ? flat : [];
             return `
                 <div class="shelf-row${partial ? ' partial' : ''}">
-                    <div class="spines">${row.map(book =>
+                    <div class="spines">${row.filter(book => !lying.includes(book)).map(book =>
                         (placed[i]?.before === book.id ? objectHTML(placed[i].name) : '') + spineHTML(book)).join('')}${
-                        objects && partial && width - used > 150 ? objectHTML('pile') : ''}</div>
+                        lying.length ? `<div class="flat">${lying.map(spineHTML).join('')}</div>` : ''}</div>
                     <div class="board">${labels ? labelsHTML(row) : ''}</div>
                 </div>`;
         }).join('');
@@ -320,9 +322,28 @@ function renderShelf(container, books, options = {}) {
         if (pickedId && first) { picked = first; first.classList.add('out'); }
     }
 
+    /** The last few books of a shelf with room to spare lie in a stack, the tallest at the bottom. */
+    function layFlat(row, room) {
+        const rowHeight = parseFloat(getComputedStyle(container).getPropertyValue('--row'));
+        const stack = [];
+        let thickness = 0;
+        for (const book of [...row].reverse()) {
+            const size = spineWidth(book, scale);
+            if (stack.length === 5 || thickness + size > rowHeight * 0.72) break;
+            stack.push(book);
+            thickness += size;
+        }
+        const fits = stack.length > 2 && stack.length < row.length - 2 && room + thickness > rowHeight + 24;
+        return fits ? stack.sort((a, b) => spineHeight(a) - spineHeight(b)) : [];
+    }
+
+    function spineHeight(book) {
+        return 80 + ((Number(book.id) * 2654435761) >>> 0) % 21;
+    }
+
     function spineHTML(book) {
         const seed = (Number(book.id) * 2654435761) >>> 0;
-        const height = 80 + (seed % 21);
+        const height = spineHeight(book);
         const shade = (seed >>> 8) % 3;
         const finish = (seed >>> 12) % 4;
         return `<a class="spine shade-${shade} finish-${finish}" tabindex="-1" data-id="${book.id}"
@@ -384,16 +405,17 @@ function renderShelf(container, books, options = {}) {
 function fitTitles(container) {
     const titles = [...container.querySelectorAll('.spine > span')];
     titles.forEach(title => { title.style.fontStretch = '100%'; title.style.fontSize = ''; });
+    const lengthOf = title => (title.closest('.flat') ? title.offsetWidth : title.scrollHeight);
     const measured = titles.map(title => ({
         title,
-        room: title.parentElement.clientHeight - 30,
-        length: title.scrollHeight
+        room: title.parentElement[title.closest('.flat') ? 'clientWidth' : 'clientHeight'] - 30,
+        length: lengthOf(title)
     }));
     measured.forEach(item => {
         item.stretch = Math.min(150, Math.max(50, 100 * item.room / item.length));
         item.title.style.fontStretch = `${item.stretch.toFixed(0)}%`;
     });
-    const second = measured.map(item => item.title.scrollHeight);
+    const second = measured.map(item => lengthOf(item.title));
     measured.forEach((item, i) => {
         if (second[i] <= item.room) return;
         const size = parseFloat(getComputedStyle(item.title).fontSize);
@@ -403,13 +425,18 @@ function fitTitles(container) {
 
 /** Put genre names on the shelf edge under their books, where they fit. */
 function placeLabels(container) {
+    let shelf = null;
+    let end = 0;
     container.querySelectorAll('.shelf-label').forEach(label => {
+        if (label.parentElement !== shelf) { shelf = label.parentElement; end = 0; }
         const from = container.querySelector(`.spine[data-id="${label.dataset.from}"]`);
         const to = container.querySelector(`.spine[data-id="${label.dataset.to}"]`);
         const run = to.offsetLeft + to.offsetWidth - from.offsetLeft;
         label.hidden = false;
         label.style.left = `${from.offsetLeft}px`;
-        label.hidden = label.offsetWidth > run;
+        // Genres that share a stack start at the same place, so only the first one is named.
+        label.hidden = label.offsetWidth > run || from.offsetLeft < end;
+        if (!label.hidden) end = from.offsetLeft + label.offsetWidth;
     });
 }
 

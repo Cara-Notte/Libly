@@ -20,7 +20,10 @@
 
     document.getElementById('siteHeader').innerHTML = `
         <a class="skip" href="#main">Skip to content</a>
-        <a class="wordmark" href="index.html" aria-label="Libly home"><span>L</span><span>i</span><span>b</span><span>l</span><span>y</span></a>
+        <a class="wordmark" href="index.html" aria-label="Libly home">
+            <svg class="mark" viewBox="0 0 100 100"><path d="M6 7Q3 7 3 10V90Q3 93 6 93H94Q97 93 97 90V75Q97 72 94 72H34V10Q34 7 31 7Z"/>
+                <rect x="38" y="27" width="19" height="43" rx="3" fill="#f9bf3b"/><rect y="-46" width="19" height="46" rx="3" transform="translate(71 71) rotate(-16)" fill="#f04925"/></svg>
+            <span>L</span><span>i</span><span>b</span><span>l</span><span>y</span></a>
         <form class="site-search" role="search" action="search.html">
             <input type="search" name="q" aria-label="Search books" placeholder="Title, author or genre" required>
             <button type="submit" aria-label="Search">
@@ -37,21 +40,25 @@
             ${account}
         </nav>
         <button type="button" class="theme-btn">
-            <svg class="sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 1v2.5M10 16.5V19M1 10h2.5M16.5 10H19M3.6 3.6l1.8 1.8M14.6 14.6l1.8 1.8M16.4 3.6l-1.8 1.8M5.4 14.6l-1.8 1.8"/></svg>
-            <svg class="moon" viewBox="0 0 20 20"><path d="M17 12.5A7.5 7.5 0 0 1 7.5 3 7.5 7.5 0 1 0 17 12.5z"/></svg>
+            <svg viewBox="0 0 20 20">
+                <mask id="moonBite"><path d="M-10 -10h40v40h-40z" fill="#fff"/><circle class="bite" cx="14.5" cy="5.5" r="6.5" fill="#000"/></mask>
+                <circle class="disc" cx="10" cy="10" r="8" mask="url(#moonBite)"/>
+                <path class="rays" d="M10 1v2.2M10 16.8V19M1 10h2.2M16.8 10H19M3.6 3.6l1.6 1.6M14.8 14.8l1.6 1.6M16.4 3.6l-1.6 1.6M5.2 14.8l-1.6 1.6"/>
+            </svg>
         </button>`;
 
     const themeButton = document.querySelector('.theme-btn');
     const nameThemeButton = () => {
         themeButton.setAttribute('aria-label', theme.current === 'dark' ? 'Turn the lights on' : 'Turn the lights off');
     };
-    themeButton.addEventListener('click', () => theme.toggle());
+    themeButton.addEventListener('click', () => theme.toggle(themeButton));
     document.addEventListener('themechange', nameThemeButton);
     nameThemeButton();
 
     document.querySelector('.wall').insertAdjacentHTML('beforeend', floorHTML());
     const pageHead = document.querySelector('[data-object]');
     pageHead?.insertAdjacentHTML('beforeend', objectHTML(pageHead.dataset.object));
+    wakeCat();
 
     const footer = document.getElementById('siteFooter');
     if (footer) {

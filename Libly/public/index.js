@@ -87,7 +87,16 @@ document.getElementById('heroActions').insertAdjacentHTML('beforeend', session.s
 document.getElementById('shelfTop').innerHTML = `${objectHTML('cat')}
     <button type="button" class="lamp" tabindex="-1" aria-hidden="true">${objectHTML('lamp')}</button>`;
 // The lamp is a second switch for the header's light and dark button.
-document.querySelector('.lamp').addEventListener('click', () => theme.toggle());
+const lamp = document.querySelector('.lamp');
+lamp.addEventListener('click', () => {
+    lamp.classList.remove('pulled');
+    lamp.getBoundingClientRect(); // lets the pull start again when it's clicked twice
+    lamp.classList.add('pulled');
+    // The light changes when the cord reaches the end of its travel.
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => theme.toggle(lamp.querySelector('.lampshade')), still ? 0 : 130);
+});
+wakeCat();
 handleReviewDeletes(document.getElementById('latestReviews'), loadLatestReviews);
 loadShelf();
 loadPicks(document.getElementById('picks'));

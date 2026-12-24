@@ -14,7 +14,6 @@ async function search() {
     const params = new URLSearchParams({ q: query });
     if (attribute) params.set('attribute', attribute);
     history.replaceState(null, '', `?${params}`);
-    document.title = `${query} - Libly search`;
     count.textContent = 'Searching…';
     try {
         const books = await api(`/books/search?${params}`);

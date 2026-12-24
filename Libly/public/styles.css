@@ -103,11 +103,12 @@ button { cursor: pointer; }
     font: 900 2rem/1 var(--display);
     text-decoration: none;
 }
-.wordmark span:nth-child(1) { font-stretch: 150%; }
-.wordmark span:nth-child(2) { font-stretch: 60%; }
-.wordmark span:nth-child(3) { font-stretch: 125%; }
-.wordmark span:nth-child(4) { font-stretch: 50%; }
-.wordmark span:nth-child(5) { font-stretch: 100%; }
+.wordmark .mark { display: none; width: 2.625rem; height: 2.625rem; fill: currentColor; stroke: none; }
+.wordmark span:nth-of-type(1) { font-stretch: 150%; }
+.wordmark span:nth-of-type(2) { font-stretch: 60%; }
+.wordmark span:nth-of-type(3) { font-stretch: 125%; }
+.wordmark span:nth-of-type(4) { font-stretch: 50%; }
+.wordmark span:nth-of-type(5) { font-stretch: 100%; }
 
 .site-search { display: flex; flex: 0 1 22rem; border-bottom: 2px solid currentColor; }
 .site-search input { flex: 1; min-width: 0; padding: 0.375rem 0; border: 0; background: none; }
@@ -262,8 +263,8 @@ form > .field, form > fieldset { width: 100%; }
 .finish-2::after { bottom: 6px; height: 2px; box-shadow: 0 -4px 0 currentColor; }
 .spine:hover, .spine.out { transform: translateY(-16px); }
 .spine:focus-visible { outline-offset: -4px; outline-color: currentColor; }
-.shelf-row.partial .spine:last-child:not(:first-child) { transform: rotate(-5deg); transform-origin: bottom right; margin-left: 1.125rem; }
-.shelf-row.partial .spine:last-child:is(:hover, .out) { transform: rotate(-5deg) translateY(-14px); }
+.shelf-row.partial .spines > .spine:last-child:not(:first-child) { transform: rotate(-5deg); transform-origin: bottom right; margin-left: 1.125rem; }
+.shelf-row.partial .spines > .spine:last-child:is(:hover, .out) { transform: rotate(-5deg) translateY(-14px); }
 .shelf-foot { padding: 0.875rem var(--gutter) 2rem; }
 
 /* Home -------------------------------------------------------------------- */
@@ -411,6 +412,8 @@ main > .setting + .setting { margin-top: 2.5rem; padding-top: 2.5rem; border-top
 /* Narrower screens -------------------------------------------------------- */
 @media (max-width: 1080px) {
     .menu-btn { display: block; }
+    .wordmark .mark { display: block; }
+    .wordmark span { display: none; }
     .site-header .theme-btn { margin: 0 -0.5rem 0 auto; }
     .site-header .menu-btn { order: 1; margin-left: 0; }
     .site-header nav { order: 4; }
@@ -481,8 +484,6 @@ body {
 .floor .grout { stroke: rgb(74 15 38 / 0.25); stroke-width: 1; }
 
 .object { flex: none; width: auto; height: 100px; overflow: visible; fill: initial; stroke: none; }
-.object .tail { transform-origin: 96px 92px; animation: sway 3.2s ease-in-out infinite alternate; }
-@keyframes sway { from { transform: rotate(-9deg); } to { transform: rotate(13deg); } }
 .spines .object { align-self: flex-end; margin: 0 7px; height: calc(var(--row) * 0.5); }
 .spines .object-cat { margin-left: auto; margin-right: 5%; height: calc(var(--row) * 0.62); }
 
@@ -530,15 +531,88 @@ body {
 [data-theme="dark"] .floor { filter: brightness(0.9); }
 .object [fill="#4a0f26"] { fill: var(--figure); }
 .object [stroke="#4a0f26"] { stroke: var(--figure); }
-.object .tail path { stroke: color-mix(in srgb, var(--figure), black 22%); }
+
+/* The cat breathes, blinks, twitches an ear, looks around and never quite stops its tail. */
+.object-cat { --cream: #fff0e2; pointer-events: auto; }
+.object-cat :is(.fur, .ear .fur) { fill: var(--figure); }
+.object-cat .fur-pale { fill: color-mix(in srgb, var(--figure), #fff0e2 20%); }
+.object-cat .fur-line { fill: none; stroke: color-mix(in srgb, var(--figure), #fff0e2 32%); stroke-width: 1.8; stroke-linecap: round; }
+.object-cat :is(.ear-in, .nose) { fill: #ee86a6; }
+.object-cat .collar { fill: #c8102e; }
+.object-cat .collar-edge { fill: none; stroke: #7d0a1c; stroke-width: 1.6; }
+.object-cat .bell circle { fill: #f9bf3b; }
+.object-cat .bell path { fill: none; stroke: #7a4a06; stroke-width: 1.4; stroke-linecap: round; }
+.object-cat .eyes > circle { fill: #f9bf3b; }
+.object-cat .pupil { fill: #1d0510; transform-box: fill-box; transform-origin: center; transform: scaleX(0.42); transition: transform 0.5s ease-out; }
+.object-cat .glint { fill: #fff; }
+.object-cat .whiskers { fill: none; stroke: var(--cream); stroke-width: 1.3; stroke-linecap: round; }
+.object-cat .eyes-shut { fill: none; stroke: #f9bf3b; stroke-width: 2.2; stroke-linecap: round; opacity: 0; }
+.object-cat .tail path { fill: none; stroke: color-mix(in srgb, var(--figure), black 22%); stroke-width: 9; stroke-linecap: round; }
+/* Its pupils open up when the lights go down. */
+[data-theme="dark"] .object-cat .pupil { transform: none; }
+
+.object-cat .look { transform: translate(var(--look-x, 0), var(--look-y, 0)); transition: transform 0.16s ease-out; }
+.object-cat .tail { transform-origin: 90px 93px; animation: sway 3.4s ease-in-out infinite alternate; }
+.object-cat .tail-tip { transform-origin: 113px 76px; animation: flick 2.3s ease-in-out infinite alternate; }
+.object-cat .cat-body { transform-origin: 60px 100px; animation: breathe 3.6s ease-in-out infinite alternate; }
+.object-cat .cat-head { transform-origin: 44px 64px; animation: glance 13s ease-in-out infinite; }
+.object-cat .eyes { transform-origin: 44px 42px; animation: blink 5.3s linear infinite; }
+.object-cat .ear-left { transform-origin: 28px 34px; animation: twitch 7.1s linear infinite; }
+.object-cat .ear-right { transform-origin: 60px 34px; animation: twitch 9.7s linear 2s infinite reverse; }
+.object-cat .bell { transform-origin: 45px 73px; animation: glance 13s ease-in-out 0.12s infinite; }
+@keyframes sway { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+@keyframes flick { from { transform: rotate(-13deg); } to { transform: rotate(20deg); } }
+@keyframes breathe { to { transform: scale(1.012, 1.022); } }
+@keyframes glance { 0%, 34%, 100% { transform: none; } 39%, 55% { transform: rotate(-7deg) translateY(0.5px); } 60%, 72% { transform: none; } 76%, 90% { transform: rotate(6deg); } 95% { transform: none; } }
+@keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.06); } }
+@keyframes twitch { 0%, 88%, 92%, 96%, 100% { transform: none; } 90%, 94% { transform: rotate(-13deg); } }
+/* Stroke it and it shuts its eyes. */
+.object-cat:hover .eyes { opacity: 0; }
+.object-cat:hover .eyes-shut { opacity: 1; }
+.object-cat:hover .cat-head { animation-play-state: paused; }
+.object-cat:hover .tail-tip { animation-duration: 0.9s; }
 
 .theme-btn { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; }
 .theme-btn:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .theme-btn svg { width: 1.5rem; height: 1.5rem; }
-[data-theme="dark"] .theme-btn .moon, :root:not([data-theme="dark"]) .theme-btn .sun { display: none; }
+/* One drawing for both: the moon's bite slides off, the disc shrinks and the rays come out. */
+.theme-btn svg { overflow: visible; }
+.theme-btn mask { stroke: none; }
+.theme-btn .disc { fill: currentColor; stroke: none; transform-origin: 10px 10px; transform: rotate(-20deg); }
+.theme-btn .rays { transform-origin: 10px 10px; transform: rotate(-80deg) scale(0.3); opacity: 0; }
+.theme-btn :is(.disc, .rays) { transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.5, 1), opacity 0.3s; }
+.theme-btn .bite { transition: transform 0.45s ease-out; }
+[data-theme="dark"] .theme-btn .disc { transform: scale(0.5); }
+[data-theme="dark"] .theme-btn .bite { transform: translate(12px, -12px); }
+[data-theme="dark"] .theme-btn .rays { transform: none; opacity: 1; }
+
+/* Changing over: daylight or lamplight spreads from the switch, or draws back into it. */
+@property --lit-to { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.theme-btn { view-transition-name: theme-button; }
+.lamp { view-transition-name: lamp; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: 0.8s; }
+::view-transition-image-pair(*) { isolation: auto; }
+::view-transition-old(*), ::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(theme-button), ::view-transition-old(lamp) { display: none; }
+:root[data-theme="light"]::view-transition-new(root), :root[data-theme="dark"]::view-transition-old(root) {
+    z-index: 1;
+    mask: radial-gradient(circle at var(--from-x) var(--from-y), #000 var(--lit-to), transparent calc(var(--lit-to) + 14rem)) no-repeat;
+    animation: spread 0.8s cubic-bezier(0.4, 0, 0.3, 1) both;
+}
+:root[data-theme="dark"]::view-transition-old(root) { animation-direction: reverse; animation-timing-function: cubic-bezier(0.6, 0, 0.7, 1); }
+@keyframes spread { from { --lit-to: -14rem; } to { --lit-to: var(--reach); } }
 @media (min-width: 1081px) { .site-header .theme-btn { margin-left: -0.75rem; } }
 
-.lamp { position: absolute; bottom: 0; left: 49%; padding: 0; border: 0; background: none; }
+.lamp { position: absolute; bottom: 0; left: 49%; padding: 0; border: 0; background: none; cursor: pointer; }
+.lamp .grab { pointer-events: all; }
+.lamp .pull { transform-origin: 74px 44px; }
+.lamp:hover .pull { animation: dangle 1.6s ease-in-out infinite alternate; }
+.lamp.pulled .pull { animation: tug 0.62s ease-out; }
+.lamp.pulled .lampshade { transform-origin: 52px 50px; animation: wobble 0.7s ease-out 0.1s; }
+@keyframes dangle { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes tug { 0% { transform: none; } 21% { transform: translateY(9px); } 42% { transform: translateY(-3px) rotate(-6deg); } 64% { transform: translateY(1.5px) rotate(4deg); } 84% { transform: rotate(-2deg); } }
+@keyframes wobble { 20% { transform: rotate(2.4deg); } 45% { transform: rotate(-1.6deg); } 70% { transform: rotate(0.8deg); } }
 .shelf-top .lamp .object { position: static; }
 
 /* Home, second coat -------------------------------------------------------- */
@@ -633,6 +707,23 @@ body {
 }
 .spine:hover, .spine.out { z-index: 1; box-shadow: 8px 10px 14px rgb(0 0 0 / 0.55), -4px 6px 10px rgb(0 0 0 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.6); }
 .spines .object { filter: drop-shadow(5px 3px 4px rgb(0 0 0 / 0.5)); }
+/* Books lying down: the same bindings, lit from above instead of from the side. */
+.flat { flex: none; width: var(--row); margin-left: 10px; }
+.flat .spine {
+    width: var(--h); height: var(--w); border-radius: 4px;
+    background-image: linear-gradient(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.06) 9%, rgb(255 255 255 / 0.34) 24%, rgb(255 255 255 / 0.06) 44%, rgb(0 0 0 / 0.08) 70%, rgb(0 0 0 / 0.5)),
+        linear-gradient(90deg, rgb(0 0 0 / 0.28), transparent 8%, transparent 92%, rgb(0 0 0 / 0.3));
+    box-shadow: 5px 3px 6px -1px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.4);
+}
+.flat .spine:nth-child(even) { margin-left: 6%; }
+.flat .spine:nth-child(3n) { margin-left: 2%; }
+.flat .spine:last-child { margin-left: 0; }
+.flat .spine > span { writing-mode: horizontal-tb; }
+.flat .spine::before, .flat .spine::after { inset: 0 auto; width: 3px; height: auto; }
+.flat .finish-1::before { left: 7px; }
+.flat .finish-1::after { right: 7px; }
+.flat .finish-2::after { right: 6px; width: 2px; height: auto; box-shadow: -4px 0 0 currentColor; }
+.flat .spine:hover, .flat .spine.out { transform: translateX(12px); }
 .shelf-top .object, .page-head .object { filter: drop-shadow(8px 4px 6px rgb(var(--sh) / calc(0.4 * var(--lift)))); }
 .theme-home .shelf { padding-bottom: 0; }
 .theme-home .shelf-row { position: relative; border: solid var(--case); border-width: 14px 14px 0; }

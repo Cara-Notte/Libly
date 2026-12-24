@@ -149,19 +149,32 @@ function jacketArtHTML(mark, seed) {
 // Things that end up on a bookshelf, all standing on y = 100
 // ---------------------------------------------------------------------------
 const OBJECTS = {
-    cat: [120, `<g class="tail"><path d="M96 92q26 -6 16 -34" fill="none" stroke="#3a0b1d" stroke-width="9" stroke-linecap="round"/></g>
-        <path d="M34 100q-4 -46 28 -52q38 0 38 52z" fill="#4a0f26"/>
-        <path d="M22 46L20 14l16 12h16l16 -12l-2 32q-2 22 -22 22t-22 -22z" fill="#4a0f26"/>
-        <path d="M24 22l1 12l8 -6zM64 22l-1 12l-8 -6z" fill="#ee86a6"/>
-        <circle cx="35" cy="42" r="5.5" fill="#f9bf3b"/><circle cx="53" cy="42" r="5.5" fill="#f9bf3b"/>
-        <path d="M35 38v8M53 38v8" stroke="#1d0510" stroke-width="2.5"/><path d="M41 50h6l-3 4z" fill="#ee86a6"/>
-        <path d="M18 50l-12 -2M18 55l-11 3M70 50l12 -2M70 55l11 3" stroke="#4a0f26" stroke-width="1.5"/>
-        <path d="M44 74v26M58 74v26" stroke="#7a2f4a" stroke-width="2"/><path d="M32 66q12 8 25 0" stroke="#c8102e" stroke-width="5" fill="none"/>
-        <circle cx="45" cy="72" r="4" fill="#f9bf3b"/>`],
+    cat: [124, `<g class="tail"><path d="M90 93Q113 95 113 76"/><g class="tail-tip"><path d="M113 76Q113 61 101 59"/></g></g>
+        <g class="cat-body">
+            <path class="fur" d="M29 56C27 72 24 86 25 100H93C105 84 99 61 80 55C72 52 65 52 59 55z"/>
+            <path class="fur-line" d="M71 99C64 86 72 71 86 73M44 82V98"/>
+            <path class="fur-pale" d="M26 100q0 -7 8.5 -7t9 7zM45 100q0 -7 9 -7t9 7zM66 100q1 -6 9 -6t10 6z"/>
+            <path class="collar" d="M26.5 63Q44 76 63 61.500L64.5 67.500Q45 84 25.5 70z"/>
+            <path class="collar-edge" d="M26 68.500Q45 82 64 66"/>
+            <g class="bell"><circle cx="45" cy="78" r="5"/><path d="M41 77.500h8M45 79.500v2.5"/></g>
+        </g>
+        <g class="cat-head">
+            <g class="ear ear-left"><path class="fur" d="M20 43L18.5 13.500Q18.5 10 21.5 12L41 25z"/><path class="ear-in" d="M24 30L23 18.500L33 26z"/></g>
+            <g class="ear ear-right"><path class="fur" d="M68 43L69.5 13.500Q69.5 10 66.5 12L47 25z"/><path class="ear-in" d="M64 30L65 18.500L55 26z"/></g>
+            <path class="fur" d="M44 22C60 22 69.5 30 69.5 43C69.5 58 58 66.5 44 66.500S18.5 58 18.5 43C18.5 30 28 22 44 22z"/>
+            <g class="eyes"><circle cx="33" cy="42" r="6.3"/><circle cx="55" cy="42" r="6.3"/>
+                <g class="look"><ellipse class="pupil" cx="33" cy="42" rx="4.2" ry="5"/><ellipse class="pupil" cx="55" cy="42" rx="4.2" ry="5"/>
+                <circle class="glint" cx="35" cy="39.5" r="1.3"/><circle class="glint" cx="57" cy="39.5" r="1.3"/></g></g>
+            <path class="eyes-shut" d="M27 42q6 5 12 0M49 42q6 5 12 0"/>
+            <path class="fur-pale" d="M44 51.500C49 48.5 56 51 55 56C54 60.5 47 61 44 57.500C41 61 34 60.5 33 56C32 51 39 48.5 44 51.500z"/>
+            <path class="nose" d="M40.8 50.500h6.400L44 54.200z"/><path class="fur-line" d="M44 54v2.8"/>
+            <path class="whiskers" d="M36.5 54.500Q24 50 9 52M36 56.500Q24 56 10.5 61M37 52.500Q25 45.5 11 44M51.5 54.500Q64 50 79 52M52 56.500Q64 56 77.5 61M51 52.500Q63 45.5 77 44"/>
+        </g>`],
     lamp: [104, `<path d="M52 44v48" stroke="#b9811a" stroke-width="6"/><path d="M26 100q2 -12 26 -12t26 12z" fill="#b9811a"/>
-        <ellipse class="bulb" cx="52" cy="46" rx="33" ry="6" fill="#fff3c4"/>
-        <path class="shade" d="M34 6h36l16 40q-34 9 -68 0z" fill="#d6402b"/><path d="M34 6h36l2 5H32zM20 41l-2 5q34 9 68 0l-2 -5q-32 9 -64 0z" fill="#8f1d1a"/>
-        <path d="M74 50v18" stroke="#b9811a" stroke-width="2"/><circle cx="74" cy="70" r="3" fill="#b9811a"/>`],
+        <g class="pull"><path d="M74 44v28" stroke="#b9811a" stroke-width="2" stroke-dasharray="1.5 1.2"/><circle cx="74" cy="75" r="4" fill="#b9811a"/><circle cx="73" cy="73.8" r="1.2" fill="#ffe08a"/></g>
+        <g class="lampshade"><ellipse class="bulb" cx="52" cy="46" rx="33" ry="6" fill="#fff3c4"/>
+        <path class="shade" d="M34 6h36l16 40q-34 9 -68 0z" fill="#d6402b"/><path d="M34 6h36l2 5H32zM20 41l-2 5q34 9 68 0l-2 -5q-32 9 -64 0z" fill="#8f1d1a"/></g>
+        <path class="grab" d="M62 40h24v44H62z" fill="none"/>`],
     // The tin of crackers found in every warung.
     tin: [84, `<path d="M14 14h56v10H14z" fill="#f9bf3b"/><circle cx="42" cy="10" r="6" fill="#c8102e"/>
         <path d="M8 24h68v76H8z" fill="#2447b5"/><path d="M8 24h68v8H8zM8 92h68v8H8z" fill="#c8102e"/>
@@ -186,11 +199,15 @@ const OBJECTS = {
         <path d="M20 46h34M20 54h34M20 62h34M20 70h34M20 78h34" stroke="#f9bf3b" stroke-width="3"/>
         <rect x="68" y="38" width="30" height="16" rx="2" fill="#ffe9b8"/><path d="M80 38v16" stroke="#c8102e" stroke-width="2"/>
         <circle cx="75" cy="74" r="8" fill="#f9bf3b"/><circle cx="93" cy="74" r="6" fill="#ffe9b8"/><path d="M75 74v-7" stroke="#4a0f26" stroke-width="2.5"/>`],
-    pile: [130, `<g><path d="M10 80h108v20H10z" fill="#2447b5"/><path d="M10 84h108M10 96h108" stroke="#fff" stroke-width="2"/>
-        <path d="M22 62h88v18H22z" fill="#f47a3a"/><path d="M34 62v18M98 62v18" stroke="#ffe08a" stroke-width="5"/>
-        <path d="M14 42h94v20H14z" fill="#1e5e4b"/><path d="M40 52h42" stroke="#f6ebcb" stroke-width="5"/>
-        <path d="M30 26h74v16H30z" fill="#ee86a6"/><path d="M42 26v16" stroke="#7d1631" stroke-width="5"/>
-        <path d="M18 14l82 -12 2 12 -82 12z" fill="#7d1631"/><path d="M38 14l40 -6" stroke="#fbdfcf" stroke-width="3"/></g>`],
+    // Four books lying flat and one turned to show its pages.
+    pile: [130, `<rect x="6" y="80" width="116" height="20" rx="3" fill="#2447b5"/><path d="M15 80v20M20 80v20M108 80v20M113 80v20" stroke="#f9bf3b" stroke-width="2"/><path d="M40 90h48" stroke="#fff6dd" stroke-width="5"/>
+        <rect x="16" y="61" width="98" height="19" rx="3" fill="#f47a3a"/><path d="M26 61v19M104 61v19" stroke="#4a0f26" stroke-width="4"/><rect x="42" y="65" width="46" height="11" rx="1.5" fill="#ffe9b8"/><path d="M48 70.500h34" stroke="#4a0f26" stroke-width="2.5"/>
+        <path d="M14 44h96v15H14z" fill="#fff3d6"/><path d="M14 47.500h96M14 51h96M14 54.500h96" stroke="#d9c39a" stroke-width="1"/><path d="M11 41h99a2 2 0 0 1 0 4H11zM11 57h99a2 2 0 0 1 0 4H11z" fill="#1e5e4b"/><path d="M12 41v20" stroke="#174a3b" stroke-width="5" stroke-linecap="round"/>
+        <path d="M88 52v22l3.5 -4 3.5 4V52z" fill="#c8102e"/>
+        <rect x="24" y="26" width="84" height="15" rx="3" fill="#ee86a6"/><path d="M33 26v15M37 26v15M95 26v15M99 26v15" stroke="#7d1631" stroke-width="1.8"/><path d="M48 33.500h36" stroke="#7d1631" stroke-width="3.5"/>
+        <rect x="18" y="11" width="78" height="15" rx="3" fill="#a81f3d"/><path d="M27 11v15M87 11v15" stroke="#fbdfcf" stroke-width="3"/><path d="M40 18.500h34" stroke="#fbdfcf" stroke-width="3.5"/>
+        <g fill="#fff" opacity="0.26"><path d="M8 82h112v4H8zM18 63h94v3.500H18zM26 28h80v3H26zM20 13h74v3H20z"/></g>
+        <g opacity="0.24"><path d="M8 94h112v6H8zM18 75h94v5H18zM26 37h80v4H26zM20 22h74v4H20z"/></g>`],
     stamp: [110, `<path d="M42 8q14 -12 28 0q4 14 -6 26l2 24H46l2 -24Q38 22 42 8z" fill="#7d1631"/><path d="M50 10q4 -4 8 -2" stroke="#fbdfcf" stroke-width="4" fill="none" stroke-linecap="round"/>
         <path d="M22 56h68v18H22z" fill="#4a0f26"/><path d="M18 74h76v10H18z" fill="#c8102e"/>
         <path d="M6 88h100v12H6z" fill="#18223f"/><path d="M12 86h88v4H12z" fill="#5a3788"/>`],
@@ -202,6 +219,22 @@ const OBJECTS = {
 function objectHTML(name) {
     const [width, drawing] = OBJECTS[name];
     return `<svg class="object object-${name}" viewBox="0 0 ${width} 100" aria-hidden="true">${drawing}</svg>`;
+}
+
+/** The cat follows the pointer with its eyes. */
+function wakeCat() {
+    const cat = document.querySelector('.object-cat');
+    if (!cat || cat.dataset.awake) return;
+    cat.dataset.awake = 'yes';
+    addEventListener('pointermove', event => {
+        const box = cat.getBoundingClientRect();
+        if (!box.width) return;
+        const x = event.clientX - (box.left + box.width * 0.35);
+        const y = event.clientY - (box.top + box.height * 0.42);
+        const far = Math.max(Math.hypot(x, y), 60);
+        cat.style.setProperty('--look-x', `${n(x / far * 1.9)}px`);
+        cat.style.setProperty('--look-y', `${n(y / far * 1.4)}px`);
+    }, { passive: true });
 }
 
 // ---------------------------------------------------------------------------
